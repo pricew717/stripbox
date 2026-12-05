@@ -4,7 +4,11 @@ Local, client-side privacy workbench for image and PDF sanitization. Everything 
 
 Live app: https://stripbox.vercel.app
 
-![StripBox Workbench](docs/preview.png)
+![StripBox EXIF Scrubber](docs/preview-exif.png)
+
+| Home Workbench | Visual Redaction (Dark Mode) |
+| --- | --- |
+| ![StripBox Home](docs/preview-home.png) | ![StripBox Redaction Dark Mode](docs/preview-redact-dark.png) |
 
 ## Modules
 
