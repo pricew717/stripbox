@@ -12,8 +12,8 @@ export default defineConfig({
         name: 'StripBox — Local Privacy Workbench',
         short_name: 'StripBox',
         description: '100% client-side, zero-upload file sanitization workbench',
-        theme_color: '#0F0F0E',
-        background_color: '#0F0F0E',
+        theme_color: '#F7F7F5',
+        background_color: '#F7F7F5',
         display: 'standalone',
         start_url: '/',
         icons: [

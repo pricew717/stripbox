@@ -219,9 +219,13 @@ export const PdfTool: React.FC = () => {
   }, [sources]);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-3 md:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-        <h1 id="main-heading" tabIndex={-1} className="font-sans text-lg font-bold tracking-tight text-ink">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3.5">
+        <h1
+          id="main-heading"
+          tabIndex={-1}
+          className="font-sans text-lg font-semibold tracking-tight text-ink"
+        >
           {t.pdf.heading}
         </h1>
         {pages.length > 0 && (
@@ -240,15 +244,15 @@ export const PdfTool: React.FC = () => {
             <button
               type="button"
               onClick={() => addInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink hover:border-ink"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
             >
-              <FilePlus className="h-3.5 w-3.5 text-signal" aria-hidden="true" />
+              <FilePlus className="h-3.5 w-3.5" aria-hidden="true" />
               {t.pdf.addMore}
             </button>
             <button
               type="button"
               onClick={handleClearAll}
-              className="inline-flex items-center gap-1.5 border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink-muted hover:text-ink"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               {t.pdf.clearAll}
@@ -266,17 +270,17 @@ export const PdfTool: React.FC = () => {
           onFiles={(files) => void ingestPdfs(files)}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 min-[860px]:grid-cols-[1fr_340px] min-[860px]:items-start">
+        <div className="grid grid-cols-1 gap-5 min-[860px]:grid-cols-[1fr_340px] min-[860px]:items-start">
           {/* Page Thumbnail Grid */}
-          <div className="flex flex-col border border-hairline bg-surface">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-raised px-4 py-2.5 font-mono text-xs">
+          <div className="flex flex-col overflow-hidden rounded-xl border border-hairline bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-raised/60 px-4 py-2.5 font-mono text-xs">
               <span className="text-ink">
                 {pages.length} {t.pdf.pagesLabel} · {sources.size} {t.pdf.filesLabel}
               </span>
               <span className="text-ink-muted">{formatBytes(totalSourceBytes)}</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 xl:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 lg:grid-cols-4">
               {pages.map((page, index) => (
                 <div
                   key={page.id}
@@ -295,27 +299,27 @@ export const PdfTool: React.FC = () => {
                   }}
                   onDragEnd={() => setDragIndex(null)}
                   className={[
-                    'flex flex-col justify-between border bg-canvas p-2 transition-colors',
-                    dragIndex === index ? 'border-signal' : 'border-hairline-strong',
+                    'flex flex-col justify-between rounded-[10px] border bg-canvas p-2.5 transition-colors',
+                    dragIndex === index ? 'border-ink' : 'border-hairline-strong',
                   ].join(' ')}
                 >
-                  <div className="flex items-center justify-between pb-1.5 font-mono text-[10px] text-ink-muted">
-                    <span className="font-semibold text-ink">
+                  <div className="flex items-center justify-between pb-1.5 font-mono text-[11px] text-ink-muted">
+                    <span className="font-medium text-ink">
                       P.{String(index + 1).padStart(2, '0')}
                     </span>
                     <span>{page.rotationDelta}°</span>
                   </div>
 
-                  <div className="flex h-44 items-center justify-center overflow-hidden border border-hairline bg-[#141412] p-2">
+                  <div className="flex h-40 items-center justify-center overflow-hidden rounded-lg border border-hairline bg-surface-raised p-2">
                     <img
                       src={page.thumbnailUrl}
                       alt={`${page.sourceName} page ${page.pageIndex + 1}`}
                       style={{ transform: `rotate(${page.rotationDelta}deg)` }}
-                      className="max-h-full max-w-full object-contain transition-transform"
+                      className="max-h-full max-w-full rounded object-contain transition-transform"
                     />
                   </div>
 
-                  <p className="mt-1.5 truncate font-mono text-[10px] text-ink-muted">
+                  <p className="mt-1.5 truncate font-mono text-[11px] text-ink-muted">
                     {page.sourceName}
                   </p>
 
@@ -325,7 +329,7 @@ export const PdfTool: React.FC = () => {
                       disabled={index === 0}
                       onClick={() => movePage(index, -1)}
                       aria-label={`${t.pdf.moveLeft} (${index + 1})`}
-                      className="flex items-center justify-center border border-hairline bg-surface py-1.5 text-ink hover:border-ink disabled:opacity-35"
+                      className="flex items-center justify-center rounded-md border border-hairline bg-surface py-1.5 text-ink transition-colors hover:bg-surface-raised disabled:opacity-35"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -334,7 +338,7 @@ export const PdfTool: React.FC = () => {
                       disabled={index === pages.length - 1}
                       onClick={() => movePage(index, 1)}
                       aria-label={`${t.pdf.moveRight} (${index + 1})`}
-                      className="flex items-center justify-center border border-hairline bg-surface py-1.5 text-ink hover:border-ink disabled:opacity-35"
+                      className="flex items-center justify-center rounded-md border border-hairline bg-surface py-1.5 text-ink transition-colors hover:bg-surface-raised disabled:opacity-35"
                     >
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -342,7 +346,7 @@ export const PdfTool: React.FC = () => {
                       type="button"
                       onClick={() => rotatePage(index)}
                       aria-label={`${t.pdf.rotateRight} (${index + 1})`}
-                      className="flex items-center justify-center border border-hairline bg-surface py-1.5 text-ink hover:border-signal hover:text-signal"
+                      className="flex items-center justify-center rounded-md border border-hairline bg-surface py-1.5 text-ink transition-colors hover:bg-surface-raised"
                     >
                       <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -350,7 +354,7 @@ export const PdfTool: React.FC = () => {
                       type="button"
                       onClick={() => deletePage(index)}
                       aria-label={`${t.pdf.deletePage} (${index + 1})`}
-                      className="flex items-center justify-center border border-hairline bg-surface py-1.5 text-ink-muted hover:border-alert hover:text-alert"
+                      className="flex items-center justify-center rounded-md border border-hairline bg-surface py-1.5 text-ink-muted transition-colors hover:border-alert-border hover:text-alert"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -361,10 +365,10 @@ export const PdfTool: React.FC = () => {
           </div>
 
           {/* PDF Metadata Scrubber Sidebar */}
-          <aside className="flex flex-col justify-between gap-4 border border-hairline bg-surface p-4">
+          <aside className="flex flex-col justify-between gap-4 rounded-xl border border-hairline bg-surface p-4">
             <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2.5">
-                <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+                <h2 className="font-sans text-xs font-semibold text-ink">
                   {t.pdf.metadataTitle}
                 </h2>
                 <div className="flex items-center gap-1.5">
@@ -373,23 +377,25 @@ export const PdfTool: React.FC = () => {
                       type="button"
                       aria-pressed={revealValues}
                       onClick={() => setRevealValues((prev) => !prev)}
-                      className="inline-flex items-center gap-1 border border-hairline-strong bg-canvas px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink hover:border-signal"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1 font-sans text-[11px] font-medium text-ink transition-colors hover:bg-surface-raised"
                     >
                       {revealValues ? (
-                        <EyeOff className="h-3 w-3" aria-hidden="true" />
+                        <EyeOff className="h-3 w-3 text-ink-muted" aria-hidden="true" />
                       ) : (
-                        <Eye className="h-3 w-3 text-signal" aria-hidden="true" />
+                        <Eye className="h-3 w-3 text-ink-muted" aria-hidden="true" />
                       )}
                       {revealValues ? t.common.hideValues : t.common.revealValues}
                     </button>
                   )}
                   <span
                     className={[
-                      'border px-2 py-0.5 font-mono text-[10px] font-semibold',
-                      populatedFieldCount > 0 ? 'border-alert text-alert' : 'border-led text-led',
+                      'rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium',
+                      populatedFieldCount > 0
+                        ? 'border-alert-border bg-alert-bg text-alert'
+                        : 'border-clean-border bg-clean-bg text-clean',
                     ].join(' ')}
                   >
-                    {populatedFieldCount > 0 ? `${populatedFieldCount} LEAKS` : 'CLEAN'}
+                    {populatedFieldCount > 0 ? `${populatedFieldCount} leaks` : 'Clean'}
                   </span>
                 </div>
               </div>
@@ -402,23 +408,25 @@ export const PdfTool: React.FC = () => {
                     <div
                       key={key}
                       className={[
-                        'border p-2',
-                        hasLeak ? 'border-alert/65 bg-canvas' : 'border-hairline bg-canvas/50',
+                        'rounded-[10px] border p-2.5',
+                        hasLeak
+                          ? 'border-alert-border bg-alert-bg/50'
+                          : 'border-hairline bg-canvas/70',
                       ].join(' ')}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] uppercase tracking-wider text-ink-muted">
+                        <span className="font-sans text-[11px] font-medium text-ink">
                           {t.pdf.fields[key]}
                         </span>
                         {hasLeak ? (
-                          <span className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-alert">
+                          <span className="inline-flex items-center gap-1 font-sans text-[11px] font-medium text-alert">
                             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                             {t.pdf.leakTag}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 font-mono text-[10px] text-led">
+                          <span className="inline-flex items-center gap-1 font-sans text-[11px] text-clean">
                             <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                            {metadataWipedInPreview ? t.pdf.wipedTag : 'EMPTY'}
+                            {metadataWipedInPreview ? t.pdf.wipedTag : 'Empty'}
                           </span>
                         )}
                       </div>
@@ -443,7 +451,7 @@ export const PdfTool: React.FC = () => {
                     setStripMetadata(true);
                     setMetadataWipedInPreview(true);
                   }}
-                  className="w-full border border-hairline-strong bg-canvas px-3 py-2 font-mono text-xs text-ink hover:border-signal"
+                  className="w-full rounded-[10px] border border-hairline-strong bg-surface px-3 py-2 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
                 >
                   {t.pdf.wipePreviewBtn}
                 </button>
@@ -453,7 +461,7 @@ export const PdfTool: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor={stripId}
-                    className="font-mono text-[11px] uppercase tracking-wider text-ink"
+                    className="font-sans text-xs font-medium text-ink"
                   >
                     {t.pdf.stripToggle}
                   </label>
@@ -462,14 +470,14 @@ export const PdfTool: React.FC = () => {
                     type="checkbox"
                     checked={stripMetadata}
                     onChange={(e) => setStripMetadata(e.target.checked)}
-                    className="h-4 w-4 accent-signal"
+                    className="h-4 w-4 accent-action"
                   />
                 </div>
-                <p className="mt-1 font-mono text-[11px] text-ink-muted">{t.pdf.stripNote}</p>
+                <p className="mt-1 font-sans text-xs text-ink-muted">{t.pdf.stripNote}</p>
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2.5">
               <FilenameInput
                 value={outputName}
                 onChange={(val) => {
@@ -483,7 +491,7 @@ export const PdfTool: React.FC = () => {
                 type="button"
                 disabled={busy || pages.length === 0}
                 onClick={() => void handleExport()}
-                className="flex w-full items-center justify-center gap-2 border border-signal bg-signal px-4 py-3 font-mono text-xs font-bold tracking-wider text-canvas hover:bg-signal-hover disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-action px-4 py-2.5 font-sans text-xs font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 {busy ? t.pdf.exporting : t.pdf.exportBtn}

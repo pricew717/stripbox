@@ -35,7 +35,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id} className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+        <label htmlFor={id} className="font-sans text-xs font-medium text-ink-muted">
           {label}
         </label>
         <span className="font-mono text-xs font-medium text-ink">

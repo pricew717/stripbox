@@ -23,44 +23,44 @@ export const PasteQuickBar: React.FC = () => {
     <div
       role="region"
       aria-label={t.common.pasteBarLabel}
-      className="flex flex-wrap items-center justify-between gap-3 border border-signal bg-surface-raised p-3"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline-strong bg-surface p-3.5"
     >
       <div className="flex items-center gap-3">
         <img
           src={pastedHubImage.previewUrl}
           alt={pastedHubImage.file.name}
-          className="h-10 w-10 border border-hairline object-cover"
+          className="h-10 w-10 rounded-lg border border-hairline object-cover"
         />
         <div>
-          <p className="font-mono text-[11px] font-semibold tracking-wider text-signal">
+          <p className="font-sans text-xs font-medium text-ink">
             {t.common.pasteBarLabel}
           </p>
-          <p className="font-mono text-xs text-ink">
+          <p className="font-mono text-xs text-ink-muted">
             {pastedHubImage.file.name} · {formatBytes(pastedHubImage.file.size)}
           </p>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-[11px] text-ink-muted">{t.common.pasteOpenIn}</span>
+        <span className="font-sans text-xs text-ink-muted">{t.common.pasteOpenIn}</span>
         <button
           type="button"
           onClick={() => openIn('/redact')}
-          className="border border-signal bg-signal px-2.5 py-1 font-mono text-xs font-semibold text-canvas hover:bg-signal-hover"
+          className="rounded-lg bg-action px-3 py-1.5 font-sans text-xs font-medium text-action-ink transition-colors hover:bg-action-hover"
         >
           {t.nav.redact}
         </button>
         <button
           type="button"
           onClick={() => openIn('/exif')}
-          className="border border-hairline-strong bg-surface px-2.5 py-1 font-mono text-xs text-ink hover:border-ink"
+          className="rounded-lg border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
         >
           {t.nav.exif}
         </button>
         <button
           type="button"
           onClick={() => openIn('/compress')}
-          className="border border-hairline-strong bg-surface px-2.5 py-1 font-mono text-xs text-ink hover:border-ink"
+          className="rounded-lg border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
         >
           {t.nav.compress}
         </button>
@@ -68,7 +68,7 @@ export const PasteQuickBar: React.FC = () => {
           type="button"
           onClick={clearPastedHubImage}
           aria-label={t.common.dismiss}
-          className="border border-hairline bg-canvas p-1.5 text-ink-muted hover:text-ink"
+          className="rounded-lg border border-hairline bg-canvas p-1.5 text-ink-muted transition-colors hover:text-ink"
         >
           <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

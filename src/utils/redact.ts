@@ -155,7 +155,10 @@ export function renderRedactedCanvas(
 
     if (isDraft) {
       ctx.save();
-      ctx.strokeStyle = '#FF5500';
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(dx, dy, dw, dh);
+      ctx.strokeStyle = '#18181B';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([5, 4]);
       ctx.strokeRect(dx, dy, dw, dh);

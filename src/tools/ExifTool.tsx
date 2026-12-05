@@ -189,9 +189,13 @@ export const ExifTool: React.FC = () => {
   }, [report, t.exif]);
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-3 md:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-        <h1 id="main-heading" tabIndex={-1} className="font-sans text-lg font-bold tracking-tight text-ink">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3.5">
+        <h1
+          id="main-heading"
+          tabIndex={-1}
+          className="font-sans text-lg font-semibold tracking-tight text-ink"
+        >
           {t.exif.heading}
         </h1>
         {sourceFile && (
@@ -210,7 +214,7 @@ export const ExifTool: React.FC = () => {
             <button
               type="button"
               onClick={() => replaceInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink hover:border-ink"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               {t.common.replaceFile}
@@ -218,7 +222,7 @@ export const ExifTool: React.FC = () => {
             <button
               type="button"
               onClick={handleClear}
-              className="inline-flex items-center gap-1.5 border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink-muted hover:text-ink"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               {t.common.clear}
@@ -228,7 +232,7 @@ export const ExifTool: React.FC = () => {
       </div>
 
       {!sourceFile ? (
-        <div className="grid grid-cols-1 gap-4 min-[860px]:grid-cols-[1fr_320px]">
+        <div className="grid grid-cols-1 gap-4 min-[860px]:grid-cols-[1fr_300px]">
           <Dropzone
             accept="image/*"
             label={t.common.dropImage}
@@ -237,17 +241,17 @@ export const ExifTool: React.FC = () => {
               if (files[0]) void loadFile(files[0]);
             }}
           />
-          <aside className="border border-hairline bg-surface p-4">
-            <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-muted">
+          <aside className="rounded-xl border border-hairline bg-surface p-4">
+            <h2 className="font-sans text-xs font-semibold text-ink-muted">
               {t.exif.emptyChecklistTitle}
             </h2>
-            <ul className="mt-3 flex flex-col gap-2">
+            <ul className="mt-3 flex flex-col gap-2.5">
               {t.exif.emptyChecklist.map((item) => (
                 <li
                   key={item}
-                  className="flex items-start gap-2 border-b border-hairline pb-2 font-mono text-xs text-ink last:border-b-0 last:pb-0"
+                  className="flex items-center gap-2.5 border-b border-hairline pb-2.5 font-sans text-xs text-ink last:border-b-0 last:pb-0"
                 >
-                  <span className="mt-1 h-1.5 w-1.5 shrink-0 bg-signal" aria-hidden="true" />
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-dim" aria-hidden="true" />
                   <span>{item}</span>
                 </li>
               ))}
@@ -256,22 +260,22 @@ export const ExifTool: React.FC = () => {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 min-[860px]:grid-cols-[1fr_350px] min-[860px]:items-start">
+          <div className="grid grid-cols-1 gap-5 min-[860px]:grid-cols-[1fr_360px] min-[860px]:items-start">
             {/* Left Stage: Image Preview & Verification */}
-            <div className="flex flex-col border border-hairline bg-surface">
-              <div className="nt-checkerboard flex max-h-[62vh] min-h-[260px] flex-1 items-center justify-center overflow-hidden p-3">
+            <div className="flex flex-col overflow-hidden rounded-xl border border-hairline bg-surface">
+              <div className="nt-checkerboard flex max-h-[60vh] min-h-[260px] flex-1 items-center justify-center overflow-hidden p-4">
                 {previewUrl && (
                   <img
                     src={previewUrl}
                     alt={sourceFile.name}
-                    className="max-h-[calc(62vh-1.5rem)] max-w-full border border-hairline object-contain"
+                    className="max-h-[calc(60vh-2rem)] max-w-full rounded-lg border border-hairline object-contain"
                   />
                 )}
               </div>
 
               {/* Telemetry Strip */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface-raised px-4 py-2.5 font-mono text-xs">
-                <span className="truncate text-ink">{sourceFile.name}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface-raised/60 px-4 py-2.5 font-mono text-xs">
+                <span className="truncate font-medium text-ink">{sourceFile.name}</span>
                 <span className="text-ink-muted">
                   {dimensions ? `${dimensions.width}×${dimensions.height}px` : '—'} ·{' '}
                   {formatBytes(sourceFile.size)} · {sourceFile.type || 'image'}
@@ -283,15 +287,17 @@ export const ExifTool: React.FC = () => {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="flex flex-col gap-3 border-t border-led bg-canvas p-4"
+                  className="flex flex-col gap-3 border-t border-clean-border bg-clean-bg/60 p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-mono text-xs font-semibold text-led">
+                    <div className="flex items-center gap-2 font-sans text-xs font-semibold text-clean">
                       <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>
-                        {t.exif.verifiedBadgePrefix} · {scrubResult.removedCount}{' '}
-                        {t.exif.tagsRemovedSuffix} ·{' '}
-                        {scrubResult.gpsWiped ? t.exif.gpsWiped : t.exif.noGpsPresent}
+                        {t.exif.verifiedBadgePrefix} ·{' '}
+                        <span className="font-mono">
+                          {scrubResult.removedCount} {t.exif.tagsRemovedSuffix}
+                        </span>{' '}
+                        · {scrubResult.gpsWiped ? t.exif.gpsWiped : t.exif.noGpsPresent}
                       </span>
                     </div>
                     <span className="font-mono text-xs text-ink-muted">
@@ -324,7 +330,7 @@ export const ExifTool: React.FC = () => {
                                 sanitizeFinalFilename(outputName, scrubExt, 'clean-image'),
                               )
                             }
-                            className="inline-flex items-center gap-2 border border-signal bg-signal px-4 py-2 font-mono text-xs font-semibold text-canvas hover:bg-signal-hover"
+                            className="inline-flex items-center gap-2 rounded-[10px] bg-action px-4 py-2 font-sans text-xs font-medium text-action-ink transition-colors hover:bg-action-hover"
                           >
                             <Download className="h-3.5 w-3.5" aria-hidden="true" />
                             {t.exif.downloadClean}
@@ -332,7 +338,7 @@ export const ExifTool: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => void handleCopyClean()}
-                            className="inline-flex items-center gap-2 border border-hairline-strong bg-surface px-4 py-2 font-mono text-xs text-ink hover:border-ink"
+                            className="inline-flex items-center gap-2 rounded-[10px] border border-hairline-strong bg-surface px-4 py-2 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
                           >
                             <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
                             {t.common.copyClipboard}
@@ -346,10 +352,10 @@ export const ExifTool: React.FC = () => {
             </div>
 
             {/* Right Sidebar: Privacy Risk Report + Scrub Action */}
-            <aside className="flex flex-col justify-between gap-4 border border-hairline bg-surface p-4">
+            <aside className="flex flex-col justify-between gap-4 rounded-xl border border-hairline bg-surface p-4">
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-2.5">
-                  <h2 className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+                  <h2 className="font-sans text-xs font-semibold text-ink">
                     {t.exif.riskReportTitle}
                   </h2>
                   <div className="flex items-center gap-1.5">
@@ -358,12 +364,12 @@ export const ExifTool: React.FC = () => {
                         type="button"
                         aria-pressed={revealValues}
                         onClick={() => setRevealValues((prev) => !prev)}
-                        className="inline-flex items-center gap-1 border border-hairline-strong bg-canvas px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink hover:border-signal"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1 font-sans text-[11px] font-medium text-ink transition-colors hover:bg-surface-raised"
                       >
                         {revealValues ? (
-                          <EyeOff className="h-3 w-3" aria-hidden="true" />
+                          <EyeOff className="h-3 w-3 text-ink-muted" aria-hidden="true" />
                         ) : (
-                          <Eye className="h-3 w-3 text-signal" aria-hidden="true" />
+                          <Eye className="h-3 w-3 text-ink-muted" aria-hidden="true" />
                         )}
                         {revealValues ? t.common.hideValues : t.common.revealValues}
                       </button>
@@ -371,13 +377,13 @@ export const ExifTool: React.FC = () => {
                     {report && (
                       <span
                         className={[
-                          'border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase',
+                          'rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium',
                           report.highRiskCount > 0
-                            ? 'border-alert text-alert'
-                            : 'border-led text-led',
+                            ? 'border-alert-border bg-alert-bg text-alert'
+                            : 'border-clean-border bg-clean-bg text-clean',
                         ].join(' ')}
                       >
-                        {report.totalTags} TAGS
+                        {report.totalTags} tags
                       </span>
                     )}
                   </div>
@@ -388,26 +394,26 @@ export const ExifTool: React.FC = () => {
                     <div
                       key={risk.id}
                       className={[
-                        'border p-2.5',
+                        'rounded-[10px] border p-3',
                         risk.detected
-                          ? 'border-alert/70 bg-canvas'
-                          : 'border-hairline bg-canvas/50',
+                          ? 'border-alert-border bg-alert-bg/50'
+                          : 'border-hairline bg-canvas/70',
                       ].join(' ')}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                        <span className="font-sans text-xs font-medium text-ink">
                           {risk.label}
                         </span>
                         <span
                           className={[
-                            'inline-flex items-center gap-1 font-mono text-[10px] font-semibold uppercase',
-                            risk.detected ? 'text-alert' : 'text-ink-muted',
+                            'inline-flex items-center gap-1 font-sans text-[11px] font-medium',
+                            risk.detected ? 'text-alert' : 'text-clean',
                           ].join(' ')}
                         >
                           {risk.detected ? (
                             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                           ) : (
-                            <ShieldCheck className="h-3 w-3 text-led" aria-hidden="true" />
+                            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                           )}
                           {risk.detected ? t.exif.riskDetected : t.exif.riskClean}
                         </span>
@@ -430,7 +436,7 @@ export const ExifTool: React.FC = () => {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleScrub()}
-                className="flex w-full items-center justify-center gap-2 border border-signal bg-signal px-4 py-3 font-mono text-xs font-bold tracking-wider text-canvas hover:bg-signal-hover disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-action px-4 py-2.5 font-sans text-xs font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50"
               >
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 {busy
@@ -443,10 +449,11 @@ export const ExifTool: React.FC = () => {
           </div>
 
           {/* Raw Metadata Monospace Table */}
-          <section className="flex flex-col gap-2">
+          <section className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="raw-exif-heading" className="font-mono text-xs font-semibold uppercase tracking-wider text-ink">
-                {t.exif.tableTitle} ({filteredTags.length})
+              <h2 id="raw-exif-heading" className="font-sans text-xs font-semibold text-ink">
+                {t.exif.tableTitle}{' '}
+                <span className="font-mono text-ink-muted">({filteredTags.length})</span>
               </h2>
               <label className="flex items-center gap-2">
                 <span className="visually-hidden">{t.exif.filterPlaceholder}</span>
@@ -455,13 +462,13 @@ export const ExifTool: React.FC = () => {
                   value={filterText}
                   onChange={(e) => setFilterText(e.target.value)}
                   placeholder={t.exif.filterPlaceholder}
-                  className="border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink placeholder:text-ink-dim"
+                  className="rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs text-ink placeholder:text-ink-dim focus:border-ink focus:outline-none"
                 />
               </label>
             </div>
 
             {report && report.tags.length === 0 ? (
-              <div className="border border-hairline bg-surface p-6 text-center font-mono text-xs text-ink-muted">
+              <div className="rounded-xl border border-hairline bg-surface p-6 text-center font-sans text-xs text-ink-muted">
                 {scrubResult ? t.exif.scrubbedCleanNotice : t.exif.noTagsFound}
               </div>
             ) : (
@@ -496,13 +503,13 @@ export const ExifTool: React.FC = () => {
                         >
                           {tag.segment}
                         </td>
-                        <td data-label={t.exif.colRisk} className="font-mono text-xs">
+                        <td data-label={t.exif.colRisk} className="font-sans text-xs">
                           {tag.isHighRisk ? (
-                            <span className="inline-flex items-center gap-1 border border-alert/70 px-1.5 py-0.5 text-[10px] font-semibold text-alert">
-                              LEAK
+                            <span className="inline-flex items-center rounded-full border border-alert-border bg-alert-bg px-2 py-0.5 text-[11px] font-medium text-alert">
+                              Leak
                             </span>
                           ) : (
-                            <span className="text-ink-muted">INFO</span>
+                            <span className="text-ink-muted">Info</span>
                           )}
                         </td>
                         <td

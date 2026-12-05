@@ -48,11 +48,11 @@ export const Dropzone: React.FC<DropzoneProps> = ({
         handleFileList(e.dataTransfer?.files ?? null);
       }}
       className={[
-        'flex flex-col items-center justify-center border border-dashed text-center transition-colors',
+        'flex flex-col items-center justify-center rounded-xl border border-dashed text-center transition-colors',
         isDragging
-          ? 'border-signal bg-surface-raised'
+          ? 'border-ink bg-surface-raised'
           : 'border-hairline-strong bg-surface hover:border-ink-muted',
-        compact ? 'px-4 py-6' : 'px-6 py-12',
+        compact ? 'px-6 py-10' : 'px-6 py-14',
       ].join(' ')}
     >
       <input
@@ -68,17 +68,17 @@ export const Dropzone: React.FC<DropzoneProps> = ({
         }}
       />
 
-      <div className="mb-3 flex h-10 w-10 items-center justify-center border border-hairline-strong bg-canvas text-signal">
+      <div className="mb-3.5 flex h-11 w-11 items-center justify-center rounded-[10px] border border-hairline bg-canvas text-ink">
         <Upload className="h-5 w-5" aria-hidden="true" />
       </div>
 
       <p className="font-sans text-sm font-medium text-ink">{label}</p>
-      <p className="mt-1 font-mono text-[11px] tracking-wide text-ink-muted">{sublabel}</p>
+      <p className="mt-1 font-sans text-xs text-ink-muted">{sublabel}</p>
 
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
-        className="mt-4 inline-flex min-h-[36px] items-center gap-2 border border-signal bg-signal px-4 py-1.5 font-mono text-xs font-semibold tracking-wider text-canvas hover:bg-signal-hover"
+        className="mt-5 inline-flex min-h-[38px] items-center gap-2 rounded-[10px] bg-action px-4 py-2 font-sans text-xs font-medium text-action-ink transition-colors hover:bg-action-hover"
       >
         {t.common.selectFile}
       </button>

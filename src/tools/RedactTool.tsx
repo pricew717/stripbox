@@ -267,9 +267,13 @@ export const RedactTool: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-3 md:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-        <h1 id="main-heading" tabIndex={-1} className="font-sans text-lg font-bold tracking-tight text-ink">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3.5">
+        <h1
+          id="main-heading"
+          tabIndex={-1}
+          className="font-sans text-lg font-semibold tracking-tight text-ink"
+        >
           {t.redact.heading}
         </h1>
         {sourceFile && (
@@ -288,7 +292,7 @@ export const RedactTool: React.FC = () => {
             <button
               type="button"
               onClick={() => replaceInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink hover:border-ink"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               {t.common.replaceFile}
@@ -296,7 +300,7 @@ export const RedactTool: React.FC = () => {
             <button
               type="button"
               onClick={handleClearImage}
-              className="inline-flex items-center gap-1.5 border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink-muted hover:text-ink"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               {t.common.clear}
@@ -315,16 +319,16 @@ export const RedactTool: React.FC = () => {
           }}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 min-[860px]:grid-cols-[1fr_320px] min-[860px]:items-start">
+        <div className="grid grid-cols-1 gap-5 min-[860px]:grid-cols-[1fr_320px] min-[860px]:items-start">
           {/* Canvas Stage */}
-          <div className="flex flex-col border border-hairline bg-surface">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-raised px-3 py-2">
-              <div className="flex items-center gap-2">
+          <div className="flex flex-col overflow-hidden rounded-xl border border-hairline bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-raised/60 px-3.5 py-2.5">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={handleUndo}
                   disabled={regions.length === 0}
-                  className="inline-flex items-center gap-1.5 border border-hairline-strong bg-canvas px-2.5 py-1 font-mono text-xs text-ink hover:border-ink disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised disabled:opacity-40"
                 >
                   <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
                   {t.redact.undo}
@@ -333,7 +337,7 @@ export const RedactTool: React.FC = () => {
                   type="button"
                   onClick={handleRedo}
                   disabled={redoStack.length === 0}
-                  className="inline-flex items-center gap-1.5 border border-hairline-strong bg-canvas px-2.5 py-1 font-mono text-xs text-ink hover:border-ink disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised disabled:opacity-40"
                 >
                   <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
                   {t.redact.redo}
@@ -345,7 +349,7 @@ export const RedactTool: React.FC = () => {
                     setRedoStack([]);
                   }}
                   disabled={regions.length === 0}
-                  className="inline-flex items-center gap-1.5 border border-hairline-strong bg-canvas px-2.5 py-1 font-mono text-xs text-ink-muted hover:text-ink disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1 font-sans text-xs font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink disabled:opacity-40"
                 >
                   {t.redact.clearAll}
                 </button>
@@ -358,7 +362,7 @@ export const RedactTool: React.FC = () => {
 
             <div
               ref={stageRef}
-              className="nt-checkerboard flex max-h-[62vh] min-h-[280px] flex-1 items-center justify-center overflow-hidden p-3"
+              className="nt-checkerboard flex max-h-[62vh] min-h-[280px] flex-1 items-center justify-center overflow-hidden p-4"
             >
               <canvas
                 ref={canvasRef}
@@ -368,19 +372,19 @@ export const RedactTool: React.FC = () => {
                 onPointerUp={commitDraft}
                 onPointerCancel={commitDraft}
                 style={{ touchAction: 'none' }}
-                className="max-h-[calc(62vh-1.5rem)] max-w-full cursor-crosshair border border-hairline-strong object-contain"
+                className="max-h-[calc(62vh-2rem)] max-w-full cursor-crosshair rounded-lg border border-hairline-strong object-contain"
               />
             </div>
           </div>
 
           {/* Right Control Sidebar */}
-          <aside className="flex flex-col justify-between gap-4 border border-hairline bg-surface p-4">
+          <aside className="flex flex-col justify-between gap-4 rounded-xl border border-hairline bg-surface p-4">
             <div className="flex flex-col gap-4">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                <p className="font-sans text-xs font-medium text-ink-muted">
                   {t.redact.modeLabel}
                 </p>
-                <div className="mt-2 grid grid-cols-3 gap-1">
+                <div className="mt-2 grid grid-cols-3 gap-1.5">
                   {(['solid', 'pixelate', 'blur'] as const).map((m) => (
                     <button
                       key={m}
@@ -388,9 +392,9 @@ export const RedactTool: React.FC = () => {
                       aria-pressed={mode === m}
                       onClick={() => setMode(m)}
                       className={[
-                        'border px-2 py-2 font-mono text-[11px] font-medium transition-colors',
+                        'rounded-[10px] border px-2 py-2 font-sans text-xs font-medium transition-colors',
                         mode === m
-                          ? 'border-signal bg-signal text-canvas'
+                          ? 'border-action bg-action text-action-ink'
                           : 'border-hairline-strong bg-canvas text-ink-muted hover:text-ink',
                       ].join(' ')}
                     >
@@ -425,23 +429,21 @@ export const RedactTool: React.FC = () => {
               )}
 
               <div className="border-t border-hairline pt-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
-                    {t.redact.regionsTitle} ({regions.length})
-                  </h2>
-                </div>
+                <h2 className="font-sans text-xs font-medium text-ink-muted">
+                  {t.redact.regionsTitle}{' '}
+                  <span className="font-mono">({regions.length})</span>
+                </h2>
                 {regions.length === 0 ? (
-                  <p className="mt-2 font-mono text-xs text-ink-muted">{t.redact.noRegions}</p>
+                  <p className="mt-2 font-sans text-xs text-ink-muted">{t.redact.noRegions}</p>
                 ) : (
-                  <ul className="mt-2 flex max-h-44 flex-col gap-1 overflow-y-auto">
+                  <ul className="mt-2 flex max-h-44 flex-col gap-1.5 overflow-y-auto">
                     {regions.map((reg, idx) => (
                       <li
                         key={reg.id}
-                        className="flex items-center justify-between border border-hairline bg-canvas px-2.5 py-1.5 font-mono text-[11px]"
+                        className="flex items-center justify-between rounded-lg border border-hairline bg-canvas px-2.5 py-1.5 font-mono text-[11px]"
                       >
                         <span className="text-ink">
-                          #{idx + 1} {reg.mode.toUpperCase()} · {Math.round(reg.width)}×
-                          {Math.round(reg.height)}
+                          #{idx + 1} {reg.mode} · {Math.round(reg.width)}×{Math.round(reg.height)}
                         </span>
                         <button
                           type="button"
@@ -450,7 +452,7 @@ export const RedactTool: React.FC = () => {
                             setRegions((prev) => prev.filter((item) => item.id !== reg.id));
                             setRedoStack([]);
                           }}
-                          className="p-0.5 text-ink-muted hover:text-alert"
+                          className="rounded p-0.5 text-ink-muted transition-colors hover:text-alert"
                         >
                           <X className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -461,19 +463,19 @@ export const RedactTool: React.FC = () => {
               </div>
 
               <div className="border-t border-hairline pt-3">
-                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                <p className="font-sans text-xs font-medium text-ink-muted">
                   {t.redact.outputFormat}
                 </p>
-                <div className="mt-2 grid grid-cols-2 gap-1">
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     aria-pressed={exportFormat === 'image/png'}
                     onClick={() => setExportFormat('image/png')}
                     className={[
-                      'border px-2 py-1.5 font-mono text-xs',
+                      'rounded-[10px] border px-2.5 py-1.5 font-sans text-xs font-medium transition-colors',
                       exportFormat === 'image/png'
-                        ? 'border-signal bg-surface-raised text-ink'
-                        : 'border-hairline-strong bg-canvas text-ink-muted',
+                        ? 'border-action bg-surface-raised text-ink'
+                        : 'border-hairline-strong bg-canvas text-ink-muted hover:text-ink',
                     ].join(' ')}
                   >
                     {t.redact.formatPng}
@@ -483,20 +485,20 @@ export const RedactTool: React.FC = () => {
                     aria-pressed={exportFormat === 'image/jpeg'}
                     onClick={() => setExportFormat('image/jpeg')}
                     className={[
-                      'border px-2 py-1.5 font-mono text-xs',
+                      'rounded-[10px] border px-2.5 py-1.5 font-sans text-xs font-medium transition-colors',
                       exportFormat === 'image/jpeg'
-                        ? 'border-signal bg-surface-raised text-ink'
-                        : 'border-hairline-strong bg-canvas text-ink-muted',
+                        ? 'border-action bg-surface-raised text-ink'
+                        : 'border-hairline-strong bg-canvas text-ink-muted hover:text-ink',
                     ].join(' ')}
                   >
                     {t.redact.formatJpeg}
                   </button>
                 </div>
-                <p className="mt-2 font-mono text-[11px] text-ink-muted">{t.redact.bakeNotice}</p>
+                <p className="mt-2 font-sans text-xs text-ink-muted">{t.redact.bakeNotice}</p>
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2.5">
               <FilenameInput
                 value={outputName}
                 onChange={setOutputName}
@@ -507,7 +509,7 @@ export const RedactTool: React.FC = () => {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDownload()}
-                className="flex w-full items-center justify-center gap-2 border border-signal bg-signal px-4 py-3 font-mono text-xs font-bold tracking-wider text-canvas hover:bg-signal-hover disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-action px-4 py-2.5 font-sans text-xs font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 {t.redact.downloadRedacted}
@@ -516,7 +518,7 @@ export const RedactTool: React.FC = () => {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleCopy()}
-                className="flex w-full items-center justify-center gap-2 border border-hairline-strong bg-canvas px-4 py-2.5 font-mono text-xs text-ink hover:border-ink disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-hairline-strong bg-surface px-4 py-2 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised disabled:opacity-50"
               >
                 <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
                 {t.common.copyClipboard}

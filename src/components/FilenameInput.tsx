@@ -21,14 +21,14 @@ export const FilenameInput: React.FC<FilenameInputProps> = ({
   const cleanExt = extension.replace(/^\./, '').toLowerCase();
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       <label
         htmlFor={id}
-        className="font-mono text-[11px] uppercase tracking-wider text-ink-muted"
+        className="font-sans text-xs font-medium text-ink-muted"
       >
         {label ?? t.common.outputFilenameLabel}
       </label>
-      <div className="flex items-stretch border border-hairline-strong bg-canvas focus-within:border-signal">
+      <div className="flex items-stretch overflow-hidden rounded-[10px] border border-hairline-strong bg-canvas focus-within:border-ink">
         <input
           id={id}
           type="text"
@@ -38,11 +38,11 @@ export const FilenameInput: React.FC<FilenameInputProps> = ({
           autoComplete="off"
           placeholder={t.common.outputFilenamePlaceholder}
           onChange={(e) => onChange(e.target.value)}
-          className="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-ink-dim focus:outline-none disabled:opacity-50"
+          className="min-w-0 flex-1 bg-transparent px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-dim focus:outline-none disabled:opacity-50"
         />
         <span
           aria-label={`Locked extension .${cleanExt}`}
-          className="shrink-0 select-none border-l border-hairline bg-surface-raised px-2.5 py-1.5 font-mono text-xs text-ink-muted"
+          className="shrink-0 select-none border-l border-hairline bg-surface-raised px-3 py-2 font-mono text-xs text-ink-muted"
         >
           .{cleanExt}
         </span>

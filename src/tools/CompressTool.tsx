@@ -199,9 +199,13 @@ export const CompressTool: React.FC = () => {
   const saved = sourceFile && compressedBlob && compressedBlob.size <= sourceFile.size;
 
   return (
-    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-3 md:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-        <h1 id="main-heading" tabIndex={-1} className="font-sans text-lg font-bold tracking-tight text-ink">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3.5">
+        <h1
+          id="main-heading"
+          tabIndex={-1}
+          className="font-sans text-lg font-semibold tracking-tight text-ink"
+        >
           {t.compress.heading}
         </h1>
         {sourceFile && (
@@ -220,7 +224,7 @@ export const CompressTool: React.FC = () => {
             <button
               type="button"
               onClick={() => replaceInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink hover:border-ink"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               {t.common.replaceFile}
@@ -228,7 +232,7 @@ export const CompressTool: React.FC = () => {
             <button
               type="button"
               onClick={handleClear}
-              className="inline-flex items-center gap-1.5 border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink-muted hover:text-ink"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               {t.common.clear}
@@ -247,11 +251,11 @@ export const CompressTool: React.FC = () => {
           }}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 min-[860px]:grid-cols-[1fr_340px] min-[860px]:items-start">
+        <div className="grid grid-cols-1 gap-5 min-[860px]:grid-cols-[1fr_340px] min-[860px]:items-start">
           {/* Split-Screen Comparison Stage */}
-          <div className="flex flex-col border border-hairline bg-surface">
+          <div className="flex flex-col overflow-hidden rounded-xl border border-hairline bg-surface">
             {/* Real-time Telemetry Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-raised px-4 py-2.5 font-mono text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-raised/60 px-4 py-2.5 font-mono text-xs">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-ink-muted">{formatBytes(sourceFile.size)}</span>
                 <span className="text-ink-muted">→</span>
@@ -260,11 +264,13 @@ export const CompressTool: React.FC = () => {
                 </span>
                 <span
                   className={[
-                    'border px-1.5 py-0.5 text-[11px] font-semibold',
-                    saved ? 'border-led text-led' : 'border-signal text-signal',
+                    'rounded-full border px-2 py-0.5 text-[11px] font-medium',
+                    saved
+                      ? 'border-clean-border bg-clean-bg text-clean'
+                      : 'border-hairline-strong bg-surface text-ink-muted',
                   ].join(' ')}
                 >
-                  {encoding ? t.compress.encoding : `(${deltaPct})`}
+                  {encoding ? t.compress.encoding : deltaPct}
                 </span>
               </div>
 
@@ -278,7 +284,7 @@ export const CompressTool: React.FC = () => {
             </div>
 
             {/* Interactive Split Viewport */}
-            <div className="nt-checkerboard flex max-h-[62vh] min-h-[280px] flex-1 items-center justify-center overflow-hidden p-3">
+            <div className="nt-checkerboard flex max-h-[62vh] min-h-[280px] flex-1 items-center justify-center overflow-hidden p-4">
               {origUrl && (
                 <div
                   ref={compareRef}
@@ -300,14 +306,14 @@ export const CompressTool: React.FC = () => {
                   onPointerCancel={() => {
                     draggingSplitRef.current = false;
                   }}
-                  className="relative max-h-[calc(62vh-1.5rem)] max-w-full cursor-ew-resize select-none overflow-hidden border border-hairline-strong"
+                  className="relative max-h-[calc(62vh-2rem)] max-w-full cursor-ew-resize select-none overflow-hidden rounded-lg border border-hairline-strong"
                 >
                   {/* Base Layer: Compressed */}
                   <img
                     src={compressedUrl ?? origUrl}
                     alt="Compressed output preview"
                     draggable={false}
-                    className="block max-h-[calc(62vh-1.5rem)] w-auto max-w-full object-contain"
+                    className="block max-h-[calc(62vh-2rem)] w-auto max-w-full object-contain"
                   />
 
                   {/* Top Clipped Layer: Original */}
@@ -324,10 +330,10 @@ export const CompressTool: React.FC = () => {
                   </div>
 
                   {/* Labels */}
-                  <span className="pointer-events-none absolute left-2 top-2 border border-hairline-strong bg-canvas/90 px-2 py-0.5 font-mono text-[10px] tracking-wider text-ink">
+                  <span className="pointer-events-none absolute left-2.5 top-2.5 rounded-md border border-hairline-strong bg-surface/90 px-2 py-0.5 font-sans text-[11px] font-medium text-ink">
                     {t.compress.beforeLabel}
                   </span>
-                  <span className="pointer-events-none absolute right-2 top-2 border border-signal bg-canvas/90 px-2 py-0.5 font-mono text-[10px] tracking-wider text-signal">
+                  <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-md border border-hairline-strong bg-surface/90 px-2 py-0.5 font-sans text-[11px] font-medium text-ink">
                     {t.compress.afterLabel}
                   </span>
 
@@ -350,9 +356,9 @@ export const CompressTool: React.FC = () => {
                       }
                     }}
                     style={{ left: `${splitPercent}%` }}
-                    className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-signal"
+                    className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-ink"
                   >
-                    <div className="absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center border border-signal bg-canvas text-signal">
+                    <div className="absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-hairline-strong bg-surface text-ink shadow-sm">
                       <MoveHorizontal className="h-4 w-4" aria-hidden="true" />
                     </div>
                   </div>
@@ -362,10 +368,10 @@ export const CompressTool: React.FC = () => {
           </div>
 
           {/* Control Sidebar */}
-          <aside className="flex flex-col justify-between gap-4 border border-hairline bg-surface p-4">
+          <aside className="flex flex-col justify-between gap-4 rounded-xl border border-hairline bg-surface p-4">
             <div className="flex flex-col gap-4">
               <div>
-                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                <p className="font-sans text-xs font-medium text-ink-muted">
                   {t.compress.formatLabel}
                 </p>
                 <div className="mt-2 grid grid-cols-2 gap-1.5">
@@ -380,16 +386,16 @@ export const CompressTool: React.FC = () => {
                         aria-pressed={active}
                         onClick={() => setFormat(item.mime)}
                         className={[
-                          'flex items-center justify-between border px-3 py-2 font-mono text-xs transition-colors',
+                          'flex items-center justify-between rounded-[10px] border px-3 py-2 font-sans text-xs font-medium transition-colors',
                           active
-                            ? 'border-signal bg-signal text-canvas font-semibold'
-                            : 'border-hairline-strong bg-canvas text-ink hover:border-ink',
+                            ? 'border-action bg-action text-action-ink'
+                            : 'border-hairline-strong bg-canvas text-ink hover:bg-surface-raised',
                           isAvifDisabled ? 'cursor-not-allowed opacity-45' : '',
                         ].join(' ')}
                       >
                         <span>{item.label}</span>
                         {isAvifDisabled && (
-                          <span className="text-[9px] text-ink-muted">
+                          <span className="text-[10px] text-ink-muted">
                             {t.compress.unsupportedTag}
                           </span>
                         )}
@@ -411,7 +417,7 @@ export const CompressTool: React.FC = () => {
                   onChange={setQuality}
                 />
                 {format === 'image/png' && (
-                  <p className="mt-1 font-mono text-[11px] text-ink-muted">
+                  <p className="mt-1 font-sans text-xs text-ink-muted">
                     {t.compress.losslessNote}
                   </p>
                 )}
@@ -421,7 +427,7 @@ export const CompressTool: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor={resizeId}
-                    className="font-mono text-[11px] uppercase tracking-wider text-ink"
+                    className="font-sans text-xs font-medium text-ink"
                   >
                     {t.compress.resizeToggle}
                   </label>
@@ -430,7 +436,7 @@ export const CompressTool: React.FC = () => {
                     type="checkbox"
                     checked={resizeEnabled}
                     onChange={(e) => setResizeEnabled(e.target.checked)}
-                    className="h-4 w-4 accent-signal"
+                    className="h-4 w-4 accent-action"
                   />
                 </div>
 
@@ -439,7 +445,7 @@ export const CompressTool: React.FC = () => {
                     <div>
                       <label
                         htmlFor={maxWId}
-                        className="block font-mono text-[10px] text-ink-muted"
+                        className="block font-sans text-[11px] text-ink-muted"
                       >
                         {t.compress.maxWidth}
                       </label>
@@ -450,13 +456,13 @@ export const CompressTool: React.FC = () => {
                         max={16000}
                         value={maxWidth}
                         onChange={(e) => setMaxWidth(Math.max(16, Number(e.target.value) || 16))}
-                        className="mt-1 w-full border border-hairline-strong bg-canvas px-2 py-1.5 font-mono text-xs text-ink"
+                        className="mt-1 w-full rounded-lg border border-hairline-strong bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink"
                       />
                     </div>
                     <div>
                       <label
                         htmlFor={maxHId}
-                        className="block font-mono text-[10px] text-ink-muted"
+                        className="block font-sans text-[11px] text-ink-muted"
                       >
                         {t.compress.maxHeight}
                       </label>
@@ -467,7 +473,7 @@ export const CompressTool: React.FC = () => {
                         max={16000}
                         value={maxHeight}
                         onChange={(e) => setMaxHeight(Math.max(16, Number(e.target.value) || 16))}
-                        className="mt-1 w-full border border-hairline-strong bg-canvas px-2 py-1.5 font-mono text-xs text-ink"
+                        className="mt-1 w-full rounded-lg border border-hairline-strong bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink"
                       />
                     </div>
                   </div>
@@ -478,7 +484,7 @@ export const CompressTool: React.FC = () => {
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor={stripExifId}
-                    className="font-mono text-[11px] uppercase tracking-wider text-ink"
+                    className="font-sans text-xs font-medium text-ink"
                   >
                     {t.compress.stripExifToggle}
                   </label>
@@ -487,16 +493,16 @@ export const CompressTool: React.FC = () => {
                     type="checkbox"
                     checked={stripExif}
                     onChange={(e) => setStripExif(e.target.checked)}
-                    className="h-4 w-4 accent-signal"
+                    className="h-4 w-4 accent-action"
                   />
                 </div>
-                <p className="mt-1 font-mono text-[11px] text-ink-muted">
+                <p className="mt-1 font-sans text-xs text-ink-muted">
                   {t.compress.stripExifNote}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2.5">
               <FilenameInput
                 value={outputName}
                 onChange={setOutputName}
@@ -507,7 +513,7 @@ export const CompressTool: React.FC = () => {
                 type="button"
                 disabled={!compressedBlob || encoding}
                 onClick={handleDownload}
-                className="flex w-full items-center justify-center gap-2 border border-signal bg-signal px-4 py-3 font-mono text-xs font-bold tracking-wider text-canvas hover:bg-signal-hover disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-action px-4 py-2.5 font-sans text-xs font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 {t.compress.downloadCompressed}
@@ -516,7 +522,7 @@ export const CompressTool: React.FC = () => {
                 type="button"
                 disabled={!compressedBlob || encoding}
                 onClick={() => void handleCopy()}
-                className="flex w-full items-center justify-center gap-2 border border-hairline-strong bg-canvas px-4 py-2.5 font-mono text-xs text-ink hover:border-ink disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-hairline-strong bg-surface px-4 py-2 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised disabled:opacity-50"
               >
                 <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
                 {t.common.copyClipboard}
