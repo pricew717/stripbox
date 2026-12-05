@@ -26,9 +26,9 @@ export const TopBar: React.FC = () => {
         {t.brand.skipToContent}
       </a>
 
-      <div className="mx-auto grid max-w-6xl grid-cols-[1fr_auto] items-center gap-2 px-4 md:h-14 md:grid-cols-[1fr_auto_1fr]">
+      <div className="mx-auto grid max-w-6xl grid-cols-[1fr_auto] items-center gap-2 px-4 md:h-16 md:grid-cols-[1fr_auto_1fr]">
         {/* Left: Wordmark */}
-        <div className="flex h-12 items-center justify-self-start md:h-14">
+        <div className="flex h-12 items-center justify-self-start md:h-16">
           <NavLink
             to="/"
             className="flex items-center gap-2.5 text-ink transition-opacity hover:opacity-80"
@@ -64,7 +64,7 @@ export const TopBar: React.FC = () => {
                 strokeLinecap="round"
               />
             </svg>
-            <span className="font-sans text-[15px] font-semibold tracking-tight">
+            <span className="font-sans text-base font-semibold tracking-tight">
               {t.brand.name}
             </span>
           </NavLink>
@@ -91,7 +91,7 @@ export const TopBar: React.FC = () => {
         {/* Center: 4 Clean Navigation Tabs */}
         <nav
           aria-label={t.nav.ariaLabel}
-          className="col-span-2 grid grid-cols-4 gap-1 border-t border-hairline py-1.5 md:order-2 md:col-span-1 md:flex md:items-center md:gap-1 md:border-t-0 md:py-0"
+          className="col-span-2 grid grid-cols-4 gap-1 border-t border-hairline py-2 md:order-2 md:col-span-1 md:flex md:items-center md:gap-1.5 md:border-t-0 md:py-0"
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -101,14 +101,14 @@ export const TopBar: React.FC = () => {
                 to={item.to}
                 className={({ isActive }) =>
                   [
-                    'flex items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 font-sans text-sm transition-colors',
+                    'flex items-center justify-center gap-1.5 rounded-[10px] px-3.5 py-2 font-sans text-sm md:text-[14.5px] transition-colors',
                     isActive
                       ? 'bg-surface-raised font-medium text-ink'
                       : 'font-normal text-ink-muted hover:bg-surface-raised/60 hover:text-ink',
                   ].join(' ')
                 }
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{item.label}</span>
               </NavLink>
             );

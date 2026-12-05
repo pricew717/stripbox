@@ -219,12 +219,12 @@ export const PdfTool: React.FC = () => {
   }, [sources]);
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3.5">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6 md:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-4">
         <h1
           id="main-heading"
           tabIndex={-1}
-          className="font-sans text-lg font-semibold tracking-tight text-ink"
+          className="font-sans text-2xl font-semibold tracking-tight text-ink"
         >
           {t.pdf.heading}
         </h1>
@@ -244,7 +244,7 @@ export const PdfTool: React.FC = () => {
             <button
               type="button"
               onClick={() => addInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3.5 py-2 font-sans text-sm font-medium text-ink transition-colors hover:bg-surface-raised"
             >
               <FilePlus className="h-3.5 w-3.5" aria-hidden="true" />
               {t.pdf.addMore}
@@ -252,7 +252,7 @@ export const PdfTool: React.FC = () => {
             <button
               type="button"
               onClick={handleClearAll}
-              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3.5 py-2 font-sans text-sm font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               {t.pdf.clearAll}
@@ -262,13 +262,15 @@ export const PdfTool: React.FC = () => {
       </div>
 
       {pages.length === 0 ? (
-        <Dropzone
-          accept="application/pdf,.pdf"
-          multiple
-          label={t.common.dropPdfs}
-          sublabel={t.common.supportedPdfs}
-          onFiles={(files) => void ingestPdfs(files)}
-        />
+        <div className="pt-2 md:pt-4">
+          <Dropzone
+            accept="application/pdf,.pdf"
+            multiple
+            label={t.common.dropPdfs}
+            sublabel={t.common.supportedPdfs}
+            onFiles={(files) => void ingestPdfs(files)}
+          />
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 min-[860px]:grid-cols-[1fr_340px] min-[860px]:items-start">
           {/* Page Thumbnail Grid */}

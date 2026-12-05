@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { Footer } from './components/Footer';
 import { StatusToast } from './components/StatusToast';
 import { TopBar } from './components/TopBar';
 import { WorkbenchProvider, useWorkbench, type TargetToolRoute } from './context/WorkbenchContext';
@@ -110,6 +111,7 @@ const WorkbenchShell: React.FC = () => {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+      <Footer />
       <StatusToast />
     </div>
   );

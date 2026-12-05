@@ -199,12 +199,12 @@ export const CompressTool: React.FC = () => {
   const saved = sourceFile && compressedBlob && compressedBlob.size <= sourceFile.size;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3.5">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6 md:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-4">
         <h1
           id="main-heading"
           tabIndex={-1}
-          className="font-sans text-lg font-semibold tracking-tight text-ink"
+          className="font-sans text-2xl font-semibold tracking-tight text-ink"
         >
           {t.compress.heading}
         </h1>
@@ -224,7 +224,7 @@ export const CompressTool: React.FC = () => {
             <button
               type="button"
               onClick={() => replaceInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3.5 py-2 font-sans text-sm font-medium text-ink transition-colors hover:bg-surface-raised"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               {t.common.replaceFile}
@@ -232,7 +232,7 @@ export const CompressTool: React.FC = () => {
             <button
               type="button"
               onClick={handleClear}
-              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3.5 py-2 font-sans text-sm font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               {t.common.clear}
@@ -242,14 +242,16 @@ export const CompressTool: React.FC = () => {
       </div>
 
       {!sourceFile ? (
-        <Dropzone
-          accept="image/*"
-          label={t.common.dropImage}
-          sublabel={t.common.supportedImages}
-          onFiles={(files) => {
-            if (files[0]) void loadFile(files[0]);
-          }}
-        />
+        <div className="pt-2 md:pt-4">
+          <Dropzone
+            accept="image/*"
+            label={t.common.dropImage}
+            sublabel={t.common.supportedImages}
+            onFiles={(files) => {
+              if (files[0]) void loadFile(files[0]);
+            }}
+          />
+        </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 min-[860px]:grid-cols-[1fr_340px] min-[860px]:items-start">
           {/* Split-Screen Comparison Stage */}

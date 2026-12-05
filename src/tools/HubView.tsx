@@ -36,72 +36,52 @@ export const HubView: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-3.5rem)] w-full max-w-2xl flex-col justify-between gap-10 px-4 py-10 md:py-16">
-      <div className="flex flex-col gap-6">
-        <PasteQuickBar />
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-7 px-4 py-14 md:py-20">
+      <PasteQuickBar />
 
-        <div className="text-center">
-          <h1
-            id="main-heading"
-            tabIndex={-1}
-            className="font-sans text-2xl font-semibold tracking-tight text-ink sm:text-3xl"
-          >
-            {t.hub.heading}
-          </h1>
-          <p className="mx-auto mt-2 max-w-lg font-sans text-sm leading-relaxed text-ink-muted">
-            {t.hub.subheading}
-          </p>
-        </div>
-
-        <Dropzone
-          accept="image/*,.pdf,application/pdf"
-          label={t.common.dropImageOrPdf}
-          sublabel={t.hub.quickDropHint}
-          onFiles={handleUniversalFiles}
-        />
-
-        {/* Compact 4-item inline tool row */}
-        <nav
-          aria-label="Tools"
-          className="grid grid-cols-2 gap-2.5 sm:grid-cols-4"
+      <div className="text-center">
+        <h1
+          id="main-heading"
+          tabIndex={-1}
+          className="font-sans text-3xl font-semibold tracking-tight text-ink sm:text-[34px]"
         >
-          {t.hub.tools.map((tool) => {
-            const Icon = TOOL_ICONS[tool.route as keyof typeof TOOL_ICONS];
-            return (
-              <Link
-                key={tool.route}
-                to={tool.route}
-                className="group flex flex-col gap-1.5 rounded-xl border border-hairline bg-surface p-3.5 transition-colors hover:border-hairline-strong hover:bg-surface-raised/50"
-              >
-                <div className="flex items-center gap-2 text-ink">
-                  <Icon className="h-4 w-4 shrink-0 text-ink-muted transition-colors group-hover:text-ink" aria-hidden="true" />
-                  <span className="font-sans text-sm font-medium">{tool.title}</span>
-                </div>
-                <p className="font-sans text-xs text-ink-muted">{tool.detail}</p>
-              </Link>
-            );
-          })}
-        </nav>
+          {t.hub.heading}
+        </h1>
+        <p className="mx-auto mt-2.5 max-w-lg font-sans text-[15px] leading-relaxed text-ink-muted">
+          {t.hub.subheading}
+        </p>
       </div>
 
-      <footer className="flex items-center justify-center gap-6 border-t border-hairline pt-5 font-sans text-xs text-ink-muted">
-        <a
-          href={t.hub.footer.feedbackUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="transition-colors hover:text-ink"
-        >
-          {t.hub.footer.feedbackLabel}
-        </a>
-        <a
-          href={t.hub.footer.sourceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="transition-colors hover:text-ink"
-        >
-          {t.hub.footer.sourceLabel}
-        </a>
-      </footer>
+      <Dropzone
+        accept="image/*,.pdf,application/pdf"
+        label={t.common.dropImageOrPdf}
+        sublabel={t.hub.quickDropHint}
+        onFiles={handleUniversalFiles}
+        compact
+      />
+
+      {/* Compact 4-item inline tool row */}
+      <nav
+        aria-label="Tools"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+      >
+        {t.hub.tools.map((tool) => {
+          const Icon = TOOL_ICONS[tool.route as keyof typeof TOOL_ICONS];
+          return (
+            <Link
+              key={tool.route}
+              to={tool.route}
+              className="group flex flex-col gap-1.5 rounded-xl border border-hairline bg-surface p-4 transition-colors hover:border-hairline-strong hover:bg-surface-raised/50"
+            >
+              <div className="flex items-center gap-2 text-ink">
+                <Icon className="h-4 w-4 shrink-0 text-ink-muted transition-colors group-hover:text-ink" aria-hidden="true" />
+                <span className="font-sans text-[15px] font-medium">{tool.title}</span>
+              </div>
+              <p className="font-sans text-[13px] text-ink-muted">{tool.detail}</p>
+            </Link>
+          );
+        })}
+      </nav>
     </div>
   );
 };

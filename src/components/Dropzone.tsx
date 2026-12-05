@@ -9,6 +9,11 @@ interface DropzoneProps {
   sublabel: string;
   onFiles: (files: File[]) => void;
   compact?: boolean;
+  sampleAction?: {
+    label: string;
+    onClick: () => void;
+    disabled?: boolean;
+  };
 }
 
 export const Dropzone: React.FC<DropzoneProps> = ({
@@ -18,6 +23,7 @@ export const Dropzone: React.FC<DropzoneProps> = ({
   sublabel,
   onFiles,
   compact = false,
+  sampleAction,
 }) => {
   const t = useLocale();
   const inputId = useId();
@@ -52,7 +58,7 @@ export const Dropzone: React.FC<DropzoneProps> = ({
         isDragging
           ? 'border-ink bg-surface-raised'
           : 'border-hairline-strong bg-surface hover:border-ink-muted',
-        compact ? 'px-6 py-10' : 'px-6 py-14',
+        compact ? 'px-6 py-12' : 'px-6 py-16 md:py-20',
       ].join(' ')}
     >
       <input
@@ -68,20 +74,31 @@ export const Dropzone: React.FC<DropzoneProps> = ({
         }}
       />
 
-      <div className="mb-3.5 flex h-11 w-11 items-center justify-center rounded-[10px] border border-hairline bg-canvas text-ink">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-hairline bg-canvas text-ink">
         <Upload className="h-5 w-5" aria-hidden="true" />
       </div>
 
-      <p className="font-sans text-sm font-medium text-ink">{label}</p>
-      <p className="mt-1 font-sans text-xs text-ink-muted">{sublabel}</p>
+      <p className="font-sans text-base font-medium text-ink">{label}</p>
+      <p className="mt-1.5 font-sans text-sm text-ink-muted">{sublabel}</p>
 
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
-        className="mt-5 inline-flex min-h-[38px] items-center gap-2 rounded-[10px] bg-action px-4 py-2 font-sans text-xs font-medium text-action-ink transition-colors hover:bg-action-hover"
+        className="mt-6 inline-flex min-h-[42px] items-center gap-2 rounded-[10px] bg-action px-5 py-2.5 font-sans text-sm font-medium text-action-ink transition-colors hover:bg-action-hover"
       >
         {t.common.selectFile}
       </button>
+
+      {sampleAction && (
+        <button
+          type="button"
+          disabled={sampleAction.disabled}
+          onClick={sampleAction.onClick}
+          className="mt-3 font-sans text-sm text-ink-muted underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-ink disabled:opacity-50"
+        >
+          {sampleAction.label}
+        </button>
+      )}
     </div>
   );
 };

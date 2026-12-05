@@ -15,6 +15,7 @@ import { FilenameInput } from '../components/FilenameInput';
 import { useWorkbench } from '../context/WorkbenchContext';
 import { useLocale } from '../locales/useLocale';
 import { loadImageFromFile } from '../utils/canvas';
+import { createSampleImageFile } from '../utils/sampleImage';
 import {
   inspectImageMetadata,
   scrubImageMetadata,
@@ -188,13 +189,24 @@ export const ExifTool: React.FC = () => {
     ];
   }, [report, t.exif]);
 
+  const handleLoadSample = async () => {
+    setBusy(true);
+    try {
+      const sample = await createSampleImageFile();
+      await loadFile(sample);
+    } catch {
+      showToast(t.common.errorLoadImage, 'error');
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3.5">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6 md:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-4">
         <h1
           id="main-heading"
           tabIndex={-1}
-          className="font-sans text-lg font-semibold tracking-tight text-ink"
+          className="font-sans text-2xl font-semibold tracking-tight text-ink"
         >
           {t.exif.heading}
         </h1>
@@ -214,7 +226,7 @@ export const ExifTool: React.FC = () => {
             <button
               type="button"
               onClick={() => replaceInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3.5 py-2 font-sans text-sm font-medium text-ink transition-colors hover:bg-surface-raised"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               {t.common.replaceFile}
@@ -222,7 +234,7 @@ export const ExifTool: React.FC = () => {
             <button
               type="button"
               onClick={handleClear}
-              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3 py-1.5 font-sans text-xs font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink"
+              className="inline-flex items-center gap-1.5 rounded-[10px] border border-hairline-strong bg-surface px-3.5 py-2 font-sans text-sm font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               {t.common.clear}
@@ -232,7 +244,7 @@ export const ExifTool: React.FC = () => {
       </div>
 
       {!sourceFile ? (
-        <div className="grid grid-cols-1 gap-4 min-[860px]:grid-cols-[1fr_300px]">
+        <div className="grid grid-cols-1 gap-5 pt-2 min-[860px]:grid-cols-[1fr_320px] md:pt-4">
           <Dropzone
             accept="image/*"
             label={t.common.dropImage}
@@ -240,16 +252,21 @@ export const ExifTool: React.FC = () => {
             onFiles={(files) => {
               if (files[0]) void loadFile(files[0]);
             }}
+            sampleAction={{
+              label: t.common.trySampleImage,
+              onClick: () => void handleLoadSample(),
+              disabled: busy,
+            }}
           />
-          <aside className="rounded-xl border border-hairline bg-surface p-4">
-            <h2 className="font-sans text-xs font-semibold text-ink-muted">
+          <aside className="rounded-xl border border-hairline bg-surface p-5">
+            <h2 className="font-sans text-sm font-semibold text-ink">
               {t.exif.emptyChecklistTitle}
             </h2>
-            <ul className="mt-3 flex flex-col gap-2.5">
+            <ul className="mt-3.5 flex flex-col gap-3">
               {t.exif.emptyChecklist.map((item) => (
                 <li
                   key={item}
-                  className="flex items-center gap-2.5 border-b border-hairline pb-2.5 font-sans text-xs text-ink last:border-b-0 last:pb-0"
+                  className="flex items-center gap-2.5 border-b border-hairline pb-3 font-sans text-sm text-ink-muted last:border-b-0 last:pb-0"
                 >
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink-dim" aria-hidden="true" />
                   <span>{item}</span>
@@ -352,10 +369,10 @@ export const ExifTool: React.FC = () => {
             </div>
 
             {/* Right Sidebar: Privacy Risk Report + Scrub Action */}
-            <aside className="flex flex-col justify-between gap-4 rounded-xl border border-hairline bg-surface p-4">
+            <aside className="flex flex-col justify-between gap-4 rounded-xl border border-hairline bg-surface p-5">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
-                  <h2 className="font-sans text-xs font-semibold text-ink">
+                  <h2 className="font-sans text-sm font-semibold text-ink">
                     {t.exif.riskReportTitle}
                   </h2>
                   <div className="flex items-center gap-1.5">
@@ -436,7 +453,7 @@ export const ExifTool: React.FC = () => {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleScrub()}
-                className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-action px-4 py-2.5 font-sans text-xs font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-action px-4 py-3 font-sans text-sm font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50"
               >
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 {busy

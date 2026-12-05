@@ -46,6 +46,7 @@ export const en = {
     supportedImages: 'JPEG · PNG · WebP · TIFF · AVIF',
     supportedPdfs: 'PDF · Multi-file local processing',
     selectFile: 'Browse files',
+    trySampleImage: 'or try a sample image',
     replaceFile: 'Replace file',
     clear: 'Clear',
     download: 'Download',
@@ -92,6 +93,7 @@ export const en = {
       },
     ],
     footer: {
+      note: 'Runs locally in your browser — zero uploads.',
       feedbackLabel: 'Feedback',
       feedbackUrl: 'https://stripbox-feedback.vercel.app',
       sourceLabel: 'GitHub',
