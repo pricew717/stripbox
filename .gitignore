@@ -1,0 +1,41 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+
+# Archives & local branding exports
+*.zip
+branding/
+
+# Vercel local link
+.vercel
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+*.swo
+
+.vercel
+.env*

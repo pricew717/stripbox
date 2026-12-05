@@ -1,0 +1,530 @@
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ClipboardCopy, Download, MoveHorizontal, RefreshCw, Trash2 } from 'lucide-react';
+import { Dropzone } from '../components/Dropzone';
+import { FilenameInput } from '../components/FilenameInput';
+import { RangeSlider } from '../components/RangeSlider';
+import { useWorkbench } from '../context/WorkbenchContext';
+import { useLocale } from '../locales/useLocale';
+import { detectAvifEncodeSupport, loadImageFromFile, reencodeImage } from '../utils/canvas';
+import {
+  copyImageBlobToClipboard,
+  downloadBlob,
+  formatBytes,
+  formatDeltaPercent,
+  getDefaultOutputBaseName,
+  sanitizeFinalFilename,
+} from '../utils/format';
+
+type OutputFormat = 'image/webp' | 'image/jpeg' | 'image/png' | 'image/avif';
+
+const FORMAT_META: { mime: OutputFormat; label: string; ext: string }[] = [
+  { mime: 'image/webp', label: 'WebP', ext: 'webp' },
+  { mime: 'image/jpeg', label: 'JPEG', ext: 'jpg' },
+  { mime: 'image/png', label: 'PNG', ext: 'png' },
+  { mime: 'image/avif', label: 'AVIF', ext: 'avif' },
+];
+
+export const CompressTool: React.FC = () => {
+  const t = useLocale();
+  const { consumePendingFile, showToast } = useWorkbench();
+
+  const avifSupported = useMemo(() => detectAvifEncodeSupport(), []);
+
+  const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [sourceBuffer, setSourceBuffer] = useState<ArrayBuffer | null>(null);
+  const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(null);
+  const [origUrl, setOrigUrl] = useState<string | null>(null);
+  const [origDims, setOrigDims] = useState<{ width: number; height: number } | null>(null);
+
+  const [format, setFormat] = useState<OutputFormat>('image/webp');
+  const [quality, setQuality] = useState<number>(80);
+  const [resizeEnabled, setResizeEnabled] = useState<boolean>(false);
+  const [maxWidth, setMaxWidth] = useState<number>(1920);
+  const [maxHeight, setMaxHeight] = useState<number>(1080);
+  const [stripExif, setStripExif] = useState<boolean>(true);
+  const [outputName, setOutputName] = useState<string>('');
+
+  const [compressedBlob, setCompressedBlob] = useState<Blob | null>(null);
+  const [compressedUrl, setCompressedUrl] = useState<string | null>(null);
+  const [compressedDims, setCompressedDims] = useState<{ width: number; height: number } | null>(
+    null,
+  );
+  const [encoding, setEncoding] = useState<boolean>(false);
+
+  const [splitPercent, setSplitPercent] = useState<number>(50);
+  const compareRef = useRef<HTMLDivElement | null>(null);
+  const draggingSplitRef = useRef<boolean>(false);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+
+  const resizeId = useId();
+  const maxWId = useId();
+  const maxHId = useId();
+  const stripExifId = useId();
+
+  useEffect(() => {
+    return () => {
+      if (origUrl) URL.revokeObjectURL(origUrl);
+    };
+  }, [origUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (compressedUrl) URL.revokeObjectURL(compressedUrl);
+    };
+  }, [compressedUrl]);
+
+  const loadFile = useCallback(
+    async (file: File) => {
+      try {
+        const [loaded, buf] = await Promise.all([loadImageFromFile(file), file.arrayBuffer()]);
+        setOrigUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return loaded.objectUrl;
+        });
+        setSourceFile(file);
+        setOutputName(getDefaultOutputBaseName(file.name, 'compressed'));
+        setSourceBuffer(buf);
+        setLoadedImg(loaded.img);
+        setOrigDims({ width: loaded.width, height: loaded.height });
+        setMaxWidth(loaded.width);
+        setMaxHeight(loaded.height);
+        setSplitPercent(50);
+      } catch {
+        showToast(t.common.errorLoadImage, 'error');
+      }
+    },
+    [showToast, t.common.errorLoadImage],
+  );
+
+  useEffect(() => {
+    const queued = consumePendingFile('/compress');
+    if (queued) void loadFile(queued);
+  }, [consumePendingFile, loadFile]);
+
+  useEffect(() => {
+    if (!loadedImg) return;
+    let cancelled = false;
+    setEncoding(true);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await reencodeImage(loadedImg, {
+          mimeType: format,
+          quality: quality / 100,
+          maxWidth: resizeEnabled ? maxWidth : undefined,
+          maxHeight: resizeEnabled ? maxHeight : undefined,
+          preserveExifFrom: !stripExif ? sourceBuffer : null,
+        });
+        if (cancelled) return;
+        const nextUrl = URL.createObjectURL(result.blob);
+        setCompressedUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return nextUrl;
+        });
+        setCompressedBlob(result.blob);
+        setCompressedDims({ width: result.width, height: result.height });
+      } catch {
+        if (!cancelled) {
+          showToast(t.common.errorLoadImage, 'error');
+        }
+      } finally {
+        if (!cancelled) setEncoding(false);
+      }
+    }, 90);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    loadedImg,
+    format,
+    quality,
+    resizeEnabled,
+    maxWidth,
+    maxHeight,
+    stripExif,
+    sourceBuffer,
+    showToast,
+    t.common.errorLoadImage,
+  ]);
+
+  const updateSplitFromClientX = (clientX: number) => {
+    const el = compareRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = ((clientX - rect.left) / rect.width) * 100;
+    setSplitPercent(Math.max(2, Math.min(98, Math.round(pct))));
+  };
+
+  const handleClear = () => {
+    setOrigUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setCompressedUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setSourceFile(null);
+    setOutputName('');
+    setSourceBuffer(null);
+    setLoadedImg(null);
+    setOrigDims(null);
+    setCompressedBlob(null);
+    setCompressedDims(null);
+  };
+
+  const currentExt = FORMAT_META.find((m) => m.mime === format)?.ext ?? 'webp';
+
+  const handleDownload = () => {
+    if (!compressedBlob || !sourceFile) return;
+    const filename = sanitizeFinalFilename(outputName, currentExt, 'compressed-image');
+    downloadBlob(compressedBlob, filename);
+  };
+
+  const handleCopy = async () => {
+    if (!compressedBlob) return;
+    try {
+      await copyImageBlobToClipboard(compressedBlob);
+      showToast(t.common.copiedToClipboard, 'success');
+    } catch {
+      showToast(t.common.clipboardUnsupported, 'error');
+    }
+  };
+
+  const deltaPct =
+    sourceFile && compressedBlob ? formatDeltaPercent(sourceFile.size, compressedBlob.size) : '—';
+  const saved = sourceFile && compressedBlob && compressedBlob.size <= sourceFile.size;
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-3 md:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+        <h1 id="main-heading" tabIndex={-1} className="font-sans text-lg font-bold tracking-tight text-ink">
+          {t.compress.heading}
+        </h1>
+        {sourceFile && (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={replaceInputRef}
+              type="file"
+              accept="image/*"
+              className="visually-hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void loadFile(f);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => replaceInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink hover:border-ink"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              {t.common.replaceFile}
+            </button>
+            <button
+              type="button"
+              onClick={handleClear}
+              className="inline-flex items-center gap-1.5 border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink-muted hover:text-ink"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {t.common.clear}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {!sourceFile ? (
+        <Dropzone
+          accept="image/*"
+          label={t.common.dropImage}
+          sublabel={t.common.supportedImages}
+          onFiles={(files) => {
+            if (files[0]) void loadFile(files[0]);
+          }}
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 min-[860px]:grid-cols-[1fr_340px] min-[860px]:items-start">
+          {/* Split-Screen Comparison Stage */}
+          <div className="flex flex-col border border-hairline bg-surface">
+            {/* Real-time Telemetry Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-raised px-4 py-2.5 font-mono text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-ink-muted">{formatBytes(sourceFile.size)}</span>
+                <span className="text-ink-muted">→</span>
+                <span className="font-semibold text-ink">
+                  {compressedBlob ? formatBytes(compressedBlob.size) : '…'}
+                </span>
+                <span
+                  className={[
+                    'border px-1.5 py-0.5 text-[11px] font-semibold',
+                    saved ? 'border-led text-led' : 'border-signal text-signal',
+                  ].join(' ')}
+                >
+                  {encoding ? t.compress.encoding : `(${deltaPct})`}
+                </span>
+              </div>
+
+              <span className="text-ink-muted">
+                {compressedDims
+                  ? `${compressedDims.width}×${compressedDims.height}px`
+                  : origDims
+                    ? `${origDims.width}×${origDims.height}px`
+                    : ''}
+              </span>
+            </div>
+
+            {/* Interactive Split Viewport */}
+            <div className="nt-checkerboard flex max-h-[62vh] min-h-[280px] flex-1 items-center justify-center overflow-hidden p-3">
+              {origUrl && (
+                <div
+                  ref={compareRef}
+                  style={{ touchAction: 'pan-y' }}
+                  onPointerDown={(e) => {
+                    draggingSplitRef.current = true;
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    updateSplitFromClientX(e.clientX);
+                  }}
+                  onPointerMove={(e) => {
+                    if (draggingSplitRef.current) updateSplitFromClientX(e.clientX);
+                  }}
+                  onPointerUp={(e) => {
+                    draggingSplitRef.current = false;
+                    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                      e.currentTarget.releasePointerCapture(e.pointerId);
+                    }
+                  }}
+                  onPointerCancel={() => {
+                    draggingSplitRef.current = false;
+                  }}
+                  className="relative max-h-[calc(62vh-1.5rem)] max-w-full cursor-ew-resize select-none overflow-hidden border border-hairline-strong"
+                >
+                  {/* Base Layer: Compressed */}
+                  <img
+                    src={compressedUrl ?? origUrl}
+                    alt="Compressed output preview"
+                    draggable={false}
+                    className="block max-h-[calc(62vh-1.5rem)] w-auto max-w-full object-contain"
+                  />
+
+                  {/* Top Clipped Layer: Original */}
+                  <div
+                    style={{ clipPath: `inset(0 ${100 - splitPercent}% 0 0)` }}
+                    className="pointer-events-none absolute inset-0"
+                  >
+                    <img
+                      src={origUrl}
+                      alt="Original input preview"
+                      draggable={false}
+                      className="block h-full w-full object-contain"
+                    />
+                  </div>
+
+                  {/* Labels */}
+                  <span className="pointer-events-none absolute left-2 top-2 border border-hairline-strong bg-canvas/90 px-2 py-0.5 font-mono text-[10px] tracking-wider text-ink">
+                    {t.compress.beforeLabel}
+                  </span>
+                  <span className="pointer-events-none absolute right-2 top-2 border border-signal bg-canvas/90 px-2 py-0.5 font-mono text-[10px] tracking-wider text-signal">
+                    {t.compress.afterLabel}
+                  </span>
+
+                  {/* Divider & Handle */}
+                  <div
+                    role="slider"
+                    tabIndex={0}
+                    aria-label={t.compress.sliderAriaLabel}
+                    aria-valuemin={2}
+                    aria-valuemax={98}
+                    aria-valuenow={splitPercent}
+                    aria-valuetext={`${splitPercent}%`}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowLeft') {
+                        e.preventDefault();
+                        setSplitPercent((v) => Math.max(2, v - 5));
+                      } else if (e.key === 'ArrowRight') {
+                        e.preventDefault();
+                        setSplitPercent((v) => Math.min(98, v + 5));
+                      }
+                    }}
+                    style={{ left: `${splitPercent}%` }}
+                    className="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-signal"
+                  >
+                    <div className="absolute left-1/2 top-1/2 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center border border-signal bg-canvas text-signal">
+                      <MoveHorizontal className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Control Sidebar */}
+          <aside className="flex flex-col justify-between gap-4 border border-hairline bg-surface p-4">
+            <div className="flex flex-col gap-4">
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                  {t.compress.formatLabel}
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-1.5">
+                  {FORMAT_META.map((item) => {
+                    const isAvifDisabled = item.mime === 'image/avif' && !avifSupported;
+                    const active = format === item.mime;
+                    return (
+                      <button
+                        key={item.mime}
+                        type="button"
+                        disabled={isAvifDisabled}
+                        aria-pressed={active}
+                        onClick={() => setFormat(item.mime)}
+                        className={[
+                          'flex items-center justify-between border px-3 py-2 font-mono text-xs transition-colors',
+                          active
+                            ? 'border-signal bg-signal text-canvas font-semibold'
+                            : 'border-hairline-strong bg-canvas text-ink hover:border-ink',
+                          isAvifDisabled ? 'cursor-not-allowed opacity-45' : '',
+                        ].join(' ')}
+                      >
+                        <span>{item.label}</span>
+                        {isAvifDisabled && (
+                          <span className="text-[9px] text-ink-muted">
+                            {t.compress.unsupportedTag}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="border-t border-hairline pt-3">
+                <RangeSlider
+                  label={t.compress.qualityLabel}
+                  value={quality}
+                  min={10}
+                  max={100}
+                  step={1}
+                  unit="%"
+                  disabled={format === 'image/png'}
+                  onChange={setQuality}
+                />
+                {format === 'image/png' && (
+                  <p className="mt-1 font-mono text-[11px] text-ink-muted">
+                    {t.compress.losslessNote}
+                  </p>
+                )}
+              </div>
+
+              <div className="border-t border-hairline pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor={resizeId}
+                    className="font-mono text-[11px] uppercase tracking-wider text-ink"
+                  >
+                    {t.compress.resizeToggle}
+                  </label>
+                  <input
+                    id={resizeId}
+                    type="checkbox"
+                    checked={resizeEnabled}
+                    onChange={(e) => setResizeEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-signal"
+                  />
+                </div>
+
+                {resizeEnabled && (
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <div>
+                      <label
+                        htmlFor={maxWId}
+                        className="block font-mono text-[10px] text-ink-muted"
+                      >
+                        {t.compress.maxWidth}
+                      </label>
+                      <input
+                        id={maxWId}
+                        type="number"
+                        min={16}
+                        max={16000}
+                        value={maxWidth}
+                        onChange={(e) => setMaxWidth(Math.max(16, Number(e.target.value) || 16))}
+                        className="mt-1 w-full border border-hairline-strong bg-canvas px-2 py-1.5 font-mono text-xs text-ink"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={maxHId}
+                        className="block font-mono text-[10px] text-ink-muted"
+                      >
+                        {t.compress.maxHeight}
+                      </label>
+                      <input
+                        id={maxHId}
+                        type="number"
+                        min={16}
+                        max={16000}
+                        value={maxHeight}
+                        onChange={(e) => setMaxHeight(Math.max(16, Number(e.target.value) || 16))}
+                        className="mt-1 w-full border border-hairline-strong bg-canvas px-2 py-1.5 font-mono text-xs text-ink"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="border-t border-hairline pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor={stripExifId}
+                    className="font-mono text-[11px] uppercase tracking-wider text-ink"
+                  >
+                    {t.compress.stripExifToggle}
+                  </label>
+                  <input
+                    id={stripExifId}
+                    type="checkbox"
+                    checked={stripExif}
+                    onChange={(e) => setStripExif(e.target.checked)}
+                    className="h-4 w-4 accent-signal"
+                  />
+                </div>
+                <p className="mt-1 font-mono text-[11px] text-ink-muted">
+                  {t.compress.stripExifNote}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <FilenameInput
+                value={outputName}
+                onChange={setOutputName}
+                extension={currentExt}
+                disabled={!compressedBlob || encoding}
+              />
+              <button
+                type="button"
+                disabled={!compressedBlob || encoding}
+                onClick={handleDownload}
+                className="flex w-full items-center justify-center gap-2 border border-signal bg-signal px-4 py-3 font-mono text-xs font-bold tracking-wider text-canvas hover:bg-signal-hover disabled:opacity-50"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                {t.compress.downloadCompressed}
+              </button>
+              <button
+                type="button"
+                disabled={!compressedBlob || encoding}
+                onClick={() => void handleCopy()}
+                className="flex w-full items-center justify-center gap-2 border border-hairline-strong bg-canvas px-4 py-2.5 font-mono text-xs text-ink hover:border-ink disabled:opacity-50"
+              >
+                <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
+                {t.common.copyClipboard}
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+};

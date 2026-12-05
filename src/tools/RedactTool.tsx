@@ -1,0 +1,530 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ClipboardCopy,
+  Download,
+  Redo2,
+  RefreshCw,
+  Trash2,
+  Undo2,
+  X,
+} from 'lucide-react';
+import { Dropzone } from '../components/Dropzone';
+import { FilenameInput } from '../components/FilenameInput';
+import { RangeSlider } from '../components/RangeSlider';
+import { useWorkbench } from '../context/WorkbenchContext';
+import { useLocale } from '../locales/useLocale';
+import { loadImageFromFile } from '../utils/canvas';
+import {
+  copyImageBlobToClipboard,
+  downloadBlob,
+  formatBytes,
+  getDefaultOutputBaseName,
+  sanitizeFinalFilename,
+} from '../utils/format';
+import {
+  exportRedactedImage,
+  renderRedactedCanvas,
+  type RedactionMode,
+  type RedactionRegion,
+} from '../utils/redact';
+
+export const RedactTool: React.FC = () => {
+  const t = useLocale();
+  const { consumePendingFile, showToast } = useWorkbench();
+
+  const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(null);
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+
+  const [mode, setMode] = useState<RedactionMode>('solid');
+  const [pixelSize, setPixelSize] = useState<number>(18);
+  const [blurRadius, setBlurRadius] = useState<number>(18);
+  const [exportFormat, setExportFormat] = useState<'image/png' | 'image/jpeg'>('image/png');
+  const [outputName, setOutputName] = useState('');
+
+  const [regions, setRegions] = useState<RedactionRegion[]>([]);
+  const [redoStack, setRedoStack] = useState<RedactionRegion[]>([]);
+  const [draftRegion, setDraftRegion] = useState<RedactionRegion | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [objectUrl]);
+
+  const loadFile = useCallback(
+    async (file: File) => {
+      setBusy(true);
+      try {
+        const loaded = await loadImageFromFile(file);
+        setObjectUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return loaded.objectUrl;
+        });
+        setSourceFile(file);
+        setOutputName(getDefaultOutputBaseName(file.name, 'redacted'));
+        setLoadedImg(loaded.img);
+        setRegions([]);
+        setRedoStack([]);
+        setDraftRegion(null);
+      } catch {
+        showToast(t.common.errorLoadImage, 'error');
+      } finally {
+        setBusy(false);
+      }
+    },
+    [showToast, t.common.errorLoadImage],
+  );
+
+  useEffect(() => {
+    const queued = consumePendingFile('/redact');
+    if (queued) void loadFile(queued);
+  }, [consumePendingFile, loadFile]);
+
+  const drawCanvas = useCallback(() => {
+    const canvas = canvasRef.current;
+    const stage = stageRef.current;
+    if (!canvas || !stage || !loadedImg) return;
+
+    const maxW = Math.max(260, stage.clientWidth - 24);
+    const maxH = Math.max(220, Math.floor(window.innerHeight * 0.62) - 24);
+    const ratio = Math.min(maxW / loadedImg.naturalWidth, maxH / loadedImg.naturalHeight, 1);
+
+    const cssW = Math.max(1, Math.round(loadedImg.naturalWidth * ratio));
+    const cssH = Math.max(1, Math.round(loadedImg.naturalHeight * ratio));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.style.width = `${cssW}px`;
+    canvas.style.height = `${cssH}px`;
+    canvas.width = Math.max(1, Math.round(cssW * dpr));
+    canvas.height = Math.max(1, Math.round(cssH * dpr));
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    renderRedactedCanvas(ctx, loadedImg, regions, canvas.width, canvas.height, draftRegion);
+  }, [loadedImg, regions, draftRegion]);
+
+  useEffect(() => {
+    drawCanvas();
+    const handleResize = () => drawCanvas();
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [drawCanvas]);
+
+  const handleUndo = useCallback(() => {
+    setRegions((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setRedoStack((r) => [...r, last]);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    setRedoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev[prev.length - 1];
+      setRegions((r) => [...r, next]);
+      return prev.slice(0, -1);
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!loadedImg) return;
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [loadedImg, handleUndo, handleRedo]);
+
+  const clientToImageCoords = (clientX: number, clientY: number): { x: number; y: number } | null => {
+    const canvas = canvasRef.current;
+    if (!canvas || !loadedImg) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+    return {
+      x: nx * loadedImg.naturalWidth,
+      y: ny * loadedImg.naturalHeight,
+    };
+  };
+
+  const currentIntensity = mode === 'pixelate' ? pixelSize : mode === 'blur' ? blurRadius : 0;
+
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const pt = clientToImageCoords(e.clientX, e.clientY);
+    if (!pt) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStartRef.current = pt;
+    setDraftRegion({
+      id: 'draft',
+      mode,
+      x: pt.x,
+      y: pt.y,
+      width: 0,
+      height: 0,
+      intensity: currentIntensity,
+    });
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!dragStartRef.current) return;
+    const pt = clientToImageCoords(e.clientX, e.clientY);
+    if (!pt) return;
+    const start = dragStartRef.current;
+    setDraftRegion({
+      id: 'draft',
+      mode,
+      x: Math.min(start.x, pt.x),
+      y: Math.min(start.y, pt.y),
+      width: Math.abs(pt.x - start.x),
+      height: Math.abs(pt.y - start.y),
+      intensity: currentIntensity,
+    });
+  };
+
+  const commitDraft = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!dragStartRef.current) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    dragStartRef.current = null;
+    setDraftRegion((draft) => {
+      if (draft && draft.width >= 4 && draft.height >= 4) {
+        const committed: RedactionRegion = {
+          ...draft,
+          id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        };
+        setRegions((prev) => [...prev, committed]);
+        setRedoStack([]);
+      }
+      return null;
+    });
+  };
+
+  const handleDownload = async () => {
+    if (!loadedImg || !sourceFile) return;
+    setBusy(true);
+    try {
+      const { blob } = await exportRedactedImage(
+        loadedImg,
+        regions,
+        sourceFile.name,
+        exportFormat,
+      );
+      const ext = exportFormat === 'image/jpeg' ? 'jpg' : 'png';
+      downloadBlob(blob, sanitizeFinalFilename(outputName, ext, 'redacted-image'));
+    } catch {
+      showToast(t.common.errorLoadImage, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!loadedImg || !sourceFile) return;
+    setBusy(true);
+    try {
+      const { blob } = await exportRedactedImage(loadedImg, regions, sourceFile.name, 'image/png');
+      await copyImageBlobToClipboard(blob);
+      showToast(t.common.copiedToClipboard, 'success');
+    } catch {
+      showToast(t.common.clipboardUnsupported, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleClearImage = () => {
+    setObjectUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setSourceFile(null);
+    setOutputName('');
+    setLoadedImg(null);
+    setRegions([]);
+    setRedoStack([]);
+    setDraftRegion(null);
+  };
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-4 p-3 md:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
+        <h1 id="main-heading" tabIndex={-1} className="font-sans text-lg font-bold tracking-tight text-ink">
+          {t.redact.heading}
+        </h1>
+        {sourceFile && (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={replaceInputRef}
+              type="file"
+              accept="image/*"
+              className="visually-hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void loadFile(f);
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => replaceInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink hover:border-ink"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              {t.common.replaceFile}
+            </button>
+            <button
+              type="button"
+              onClick={handleClearImage}
+              className="inline-flex items-center gap-1.5 border border-hairline-strong bg-surface px-3 py-1.5 font-mono text-xs text-ink-muted hover:text-ink"
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {t.common.clear}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {!sourceFile ? (
+        <Dropzone
+          accept="image/*"
+          label={t.common.dropImage}
+          sublabel={t.common.supportedImages}
+          onFiles={(files) => {
+            if (files[0]) void loadFile(files[0]);
+          }}
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-4 min-[860px]:grid-cols-[1fr_320px] min-[860px]:items-start">
+          {/* Canvas Stage */}
+          <div className="flex flex-col border border-hairline bg-surface">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline bg-surface-raised px-3 py-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  disabled={regions.length === 0}
+                  className="inline-flex items-center gap-1.5 border border-hairline-strong bg-canvas px-2.5 py-1 font-mono text-xs text-ink hover:border-ink disabled:opacity-40"
+                >
+                  <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t.redact.undo}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRedo}
+                  disabled={redoStack.length === 0}
+                  className="inline-flex items-center gap-1.5 border border-hairline-strong bg-canvas px-2.5 py-1 font-mono text-xs text-ink hover:border-ink disabled:opacity-40"
+                >
+                  <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t.redact.redo}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRegions([]);
+                    setRedoStack([]);
+                  }}
+                  disabled={regions.length === 0}
+                  className="inline-flex items-center gap-1.5 border border-hairline-strong bg-canvas px-2.5 py-1 font-mono text-xs text-ink-muted hover:text-ink disabled:opacity-40"
+                >
+                  {t.redact.clearAll}
+                </button>
+              </div>
+              <span className="font-mono text-xs text-ink-muted">
+                {loadedImg ? `${loadedImg.naturalWidth}×${loadedImg.naturalHeight}px` : ''} ·{' '}
+                {formatBytes(sourceFile.size)}
+              </span>
+            </div>
+
+            <div
+              ref={stageRef}
+              className="nt-checkerboard flex max-h-[62vh] min-h-[280px] flex-1 items-center justify-center overflow-hidden p-3"
+            >
+              <canvas
+                ref={canvasRef}
+                aria-label="Redaction drawing canvas"
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={commitDraft}
+                onPointerCancel={commitDraft}
+                style={{ touchAction: 'none' }}
+                className="max-h-[calc(62vh-1.5rem)] max-w-full cursor-crosshair border border-hairline-strong object-contain"
+              />
+            </div>
+          </div>
+
+          {/* Right Control Sidebar */}
+          <aside className="flex flex-col justify-between gap-4 border border-hairline bg-surface p-4">
+            <div className="flex flex-col gap-4">
+              <div>
+                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                  {t.redact.modeLabel}
+                </p>
+                <div className="mt-2 grid grid-cols-3 gap-1">
+                  {(['solid', 'pixelate', 'blur'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      aria-pressed={mode === m}
+                      onClick={() => setMode(m)}
+                      className={[
+                        'border px-2 py-2 font-mono text-[11px] font-medium transition-colors',
+                        mode === m
+                          ? 'border-signal bg-signal text-canvas'
+                          : 'border-hairline-strong bg-canvas text-ink-muted hover:text-ink',
+                      ].join(' ')}
+                    >
+                      {t.redact.modes[m]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {mode === 'pixelate' && (
+                <RangeSlider
+                  label={t.redact.blockSize}
+                  value={pixelSize}
+                  min={6}
+                  max={48}
+                  step={2}
+                  unit="px"
+                  onChange={setPixelSize}
+                />
+              )}
+
+              {mode === 'blur' && (
+                <RangeSlider
+                  label={t.redact.blurRadius}
+                  value={blurRadius}
+                  min={6}
+                  max={40}
+                  step={2}
+                  unit="px"
+                  onChange={setBlurRadius}
+                />
+              )}
+
+              <div className="border-t border-hairline pt-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                    {t.redact.regionsTitle} ({regions.length})
+                  </h2>
+                </div>
+                {regions.length === 0 ? (
+                  <p className="mt-2 font-mono text-xs text-ink-muted">{t.redact.noRegions}</p>
+                ) : (
+                  <ul className="mt-2 flex max-h-44 flex-col gap-1 overflow-y-auto">
+                    {regions.map((reg, idx) => (
+                      <li
+                        key={reg.id}
+                        className="flex items-center justify-between border border-hairline bg-canvas px-2.5 py-1.5 font-mono text-[11px]"
+                      >
+                        <span className="text-ink">
+                          #{idx + 1} {reg.mode.toUpperCase()} · {Math.round(reg.width)}×
+                          {Math.round(reg.height)}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`${t.redact.removeRegion} ${idx + 1}`}
+                          onClick={() => {
+                            setRegions((prev) => prev.filter((item) => item.id !== reg.id));
+                            setRedoStack([]);
+                          }}
+                          className="p-0.5 text-ink-muted hover:text-alert"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="border-t border-hairline pt-3">
+                <p className="font-mono text-[11px] uppercase tracking-wider text-ink-muted">
+                  {t.redact.outputFormat}
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    aria-pressed={exportFormat === 'image/png'}
+                    onClick={() => setExportFormat('image/png')}
+                    className={[
+                      'border px-2 py-1.5 font-mono text-xs',
+                      exportFormat === 'image/png'
+                        ? 'border-signal bg-surface-raised text-ink'
+                        : 'border-hairline-strong bg-canvas text-ink-muted',
+                    ].join(' ')}
+                  >
+                    {t.redact.formatPng}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={exportFormat === 'image/jpeg'}
+                    onClick={() => setExportFormat('image/jpeg')}
+                    className={[
+                      'border px-2 py-1.5 font-mono text-xs',
+                      exportFormat === 'image/jpeg'
+                        ? 'border-signal bg-surface-raised text-ink'
+                        : 'border-hairline-strong bg-canvas text-ink-muted',
+                    ].join(' ')}
+                  >
+                    {t.redact.formatJpeg}
+                  </button>
+                </div>
+                <p className="mt-2 font-mono text-[11px] text-ink-muted">{t.redact.bakeNotice}</p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <FilenameInput
+                value={outputName}
+                onChange={setOutputName}
+                extension={exportFormat === 'image/jpeg' ? 'jpg' : 'png'}
+                disabled={busy}
+              />
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleDownload()}
+                className="flex w-full items-center justify-center gap-2 border border-signal bg-signal px-4 py-3 font-mono text-xs font-bold tracking-wider text-canvas hover:bg-signal-hover disabled:opacity-50"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                {t.redact.downloadRedacted}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleCopy()}
+                className="flex w-full items-center justify-center gap-2 border border-hairline-strong bg-canvas px-4 py-2.5 font-mono text-xs text-ink hover:border-ink disabled:opacity-50"
+              >
+                <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
+                {t.common.copyClipboard}
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+};

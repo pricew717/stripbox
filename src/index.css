@@ -1,0 +1,299 @@
+@import '@fontsource/space-grotesk/400.css';
+@import '@fontsource/space-grotesk/500.css';
+@import '@fontsource/space-grotesk/600.css';
+@import '@fontsource/space-grotesk/700.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+@import '@fontsource/jetbrains-mono/600.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  --nt-canvas: #0f0f0e;
+  --nt-surface: #171715;
+  --nt-surface-raised: #1e1e1b;
+  --nt-hairline: #2a2a26;
+  --nt-hairline-strong: #3d3d37;
+  --nt-ink: #ededea;
+  --nt-ink-muted: #8e8e87;
+  --nt-signal: #ff5500;
+  --nt-led: #22c55e;
+  --nt-alert: #ef4444;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--nt-canvas);
+  color: var(--nt-ink);
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+/* Visually hidden utility (accessible skip links and screen-reader labels) */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Visible high-contrast keyboard focus ring */
+:where(a:any-link, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--nt-signal);
+  outline-offset: 2px;
+}
+
+/* Darkroom industrial scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--nt-canvas);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--nt-hairline-strong);
+  border: 1px solid var(--nt-canvas);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #55554d;
+}
+
+/* Darkroom subtle transparency checkerboard */
+.nt-checkerboard {
+  background-color: #141412;
+  background-image:
+    linear-gradient(45deg, #1b1b18 25%, transparent 25%),
+    linear-gradient(-45deg, #1b1b18 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1b1b18 75%),
+    linear-gradient(-45deg, transparent 75%, #1b1b18 75%);
+  background-size: 16px 16px;
+  background-position:
+    0 0,
+    0 8px,
+    8px -8px,
+    -8px 0;
+}
+
+/* Industrial hardware range slider (WebKit & Firefox declared separately) */
+input[type='range'].nt-slider {
+  --slider-track-size: 0.375rem;
+  --slider-thumb-size: 1.125rem;
+  --slider-track-radius: 0px;
+  --slider-thumb-radius: 0px;
+  --slider-track-color: #3a3a35;
+  --slider-fill-color: #ff5500;
+  --slider-thumb-color: #ededea;
+  --slider-direction: to right;
+
+  --attr-min: 0;
+  --attr-max: 100;
+  --control-value: 50;
+  --slider-progress: calc(
+    progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%
+  );
+
+  appearance: none;
+  inline-size: 100%;
+  block-size: 2.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+@supports not (opacity: progress(1, 0, 100)) {
+  input[type='range'].nt-slider {
+    --slider-progress: calc(
+      (var(--control-value) - var(--attr-min)) /
+        (var(--attr-max) - var(--attr-min)) * 100%
+    );
+  }
+}
+
+input[type='range'].nt-slider:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+input[type='range'].nt-slider::-webkit-slider-runnable-track {
+  block-size: var(--slider-track-size);
+  border: 1px solid #2a2a26;
+  border-radius: var(--slider-track-radius);
+  background: linear-gradient(
+    var(--slider-direction),
+    var(--slider-fill-color) var(--slider-progress),
+    var(--slider-track-color) var(--slider-progress)
+  );
+}
+
+input[type='range'].nt-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  margin-block-start: calc(
+    (var(--slider-track-size) - var(--slider-thumb-size)) / 2 - 1px
+  );
+  border: 2px solid #ff5500;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+}
+
+input[type='range'].nt-slider::-moz-range-track {
+  block-size: var(--slider-track-size);
+  border: 1px solid #2a2a26;
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-track-color);
+}
+
+input[type='range'].nt-slider::-moz-range-progress {
+  block-size: var(--slider-track-size);
+  border-radius: var(--slider-track-radius);
+  background: var(--slider-fill-color);
+}
+
+input[type='range'].nt-slider::-moz-range-thumb {
+  inline-size: var(--slider-thumb-size);
+  block-size: var(--slider-thumb-size);
+  border: 2px solid #ff5500;
+  border-radius: var(--slider-thumb-radius);
+  background: var(--slider-thumb-color);
+}
+
+input[type='range'].nt-slider:focus-visible {
+  outline: 2px solid var(--nt-signal);
+  outline-offset: 2px;
+}
+
+/* Responsive EXIF / Metadata Table */
+.nt-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: 32rem;
+  container-type: inline-size;
+  border: 1px solid var(--nt-hairline);
+  background: var(--nt-surface);
+}
+
+.nt-table-wrapper table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+
+.nt-table-wrapper thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--nt-surface-raised);
+}
+
+.nt-table-wrapper th,
+.nt-table-wrapper td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--nt-hairline);
+  vertical-align: top;
+}
+
+.nt-table-wrapper thead th {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--nt-ink-muted);
+  border-bottom: 1px solid var(--nt-hairline-strong);
+}
+
+@container (width < 520px) {
+  .nt-table-wrapper table,
+  .nt-table-wrapper thead,
+  .nt-table-wrapper tbody,
+  .nt-table-wrapper tr,
+  .nt-table-wrapper th,
+  .nt-table-wrapper td {
+    display: block;
+  }
+
+  .nt-table-wrapper thead {
+    display: none;
+  }
+
+  .nt-table-wrapper tbody tr {
+    border-bottom: 1px solid var(--nt-hairline-strong);
+    padding: 0.5rem 0;
+  }
+
+  .nt-table-wrapper tbody th,
+  .nt-table-wrapper tbody td {
+    border-bottom: 0;
+    padding: 0.25rem 0.75rem;
+  }
+
+  .nt-table-wrapper td[data-label]::before {
+    content: attr(data-label) ': ';
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    color: var(--nt-ink-muted);
+    margin-inline-end: 0.375rem;
+  }
+}
+
+/* Streamer-safe blur for leaked metadata values */
+.nt-leak-blur {
+  filter: blur(6px);
+  user-select: none;
+}
+
+/* Native Modal Dialog */
+dialog.nt-modal {
+  padding: 0;
+  border: 1px solid var(--nt-hairline-strong);
+  background: var(--nt-surface);
+  color: var(--nt-ink);
+  max-inline-size: min(32rem, calc(100dvw - 1.5rem));
+  inline-size: 100%;
+  margin: auto;
+}
+
+dialog.nt-modal:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.nt-modal::backdrop {
+  background: rgba(10, 10, 9, 0.82);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Windows Forced Colors (High Contrast) support */
+@media (forced-colors: active) {
+  :where(a:any-link, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  [aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
