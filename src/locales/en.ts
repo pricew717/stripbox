@@ -51,6 +51,7 @@ export const en = {
     clear: 'Clear',
     download: 'Download',
     copyClipboard: 'Copy image',
+    copiedInline: 'Copied!',
     copiedToClipboard: 'Copied clean image to clipboard.',
     clipboardUnsupported: 'Clipboard image copy requires a secure context and PNG support.',
     processing: 'Processing locally…',
@@ -164,7 +165,14 @@ export const en = {
     formatLabel: 'Output Format',
     unsupportedTag: 'Unsupported',
     qualityLabel: 'Quality',
-    losslessNote: 'PNG encoding is lossless; quality slider does not apply.',
+    pngLosslessNote: 'Lossless PNG (full 32-bit color).',
+    pngIndexedNotePrefix: 'Indexed PNG · ~',
+    pngIndexedNoteSuffix: ' colors',
+    targetSizeToggle: 'Target file size (KB)',
+    targetSizeLabel: 'Max size (KB)',
+    targetSizeMetPrefix: 'Fitted at',
+    targetSizeDownscaled: 'with gentle resize',
+    targetSizeUnmet: 'Smallest possible size exceeds target.',
     resizeToggle: 'Resize max dimensions',
     maxWidth: 'Max width (px)',
     maxHeight: 'Max height (px)',
@@ -206,6 +214,64 @@ export const en = {
       creationDate: 'CreationDate',
       modificationDate: 'ModDate',
       xmpMetadata: 'XMP Metadata',
+    },
+  },
+  guides: {
+    exif: {
+      heading: 'About EXIF & metadata removal',
+      whenToUseTitle: 'When to use this',
+      whenToUse:
+        'Use this EXIF remover before posting photos online, selling items, or sharing screenshots to strip hidden GPS coordinates, phone model, and timestamps.',
+      beforeAfterTitle: 'Before → After',
+      beforeLabel: 'Before',
+      beforeText: 'JPEG/WebP/PNG containing location pins, camera serials, and editing timestamps.',
+      afterLabel: 'After',
+      afterText: 'Clean pixel-reencoded image with zero EXIF, XMP, IPTC, or GPS metadata.',
+      localTitle: '100% Local',
+      localText:
+        'Runs directly in your browser using HTML5 Canvas and local parsing. Your photos never touch a server and work offline.',
+    },
+    redact: {
+      heading: 'About permanent image redaction',
+      whenToUseTitle: 'When to use this',
+      whenToUse:
+        'Use this screenshot redaction tool to permanently black out or blur sensitive info like emails, API keys, addresses, and IDs before sharing.',
+      beforeAfterTitle: 'Before → After',
+      beforeLabel: 'Before',
+      beforeText: 'Original screenshot with readable account numbers, faces, and embedded EXIF tags.',
+      afterLabel: 'After',
+      afterText: 'Single flattened image with pixel-baked redactions (use Solid Black for text) and wiped EXIF.',
+      localTitle: '100% Local',
+      localText:
+        'Redaction zones are painted onto an in-memory canvas on your device with zero uploads or cloud storage.',
+    },
+    compress: {
+      heading: 'About image compression and target size',
+      whenToUseTitle: 'When to use this',
+      whenToUse:
+        'Use this compressor to shrink PNG, JPG, WebP, or AVIF images under 500 KB for email, forms, or web uploads without sacrificing visual clarity.',
+      beforeAfterTitle: 'Before → After',
+      beforeLabel: 'Before',
+      beforeText: 'Oversized multi-megabyte screenshot or camera file too large for upload limits.',
+      afterLabel: 'After',
+      afterText: 'Optimized WebP, JPG, or indexed PNG fitted cleanly under your exact target KB.',
+      localTitle: '100% Local',
+      localText:
+        'All resizing, PNG color quantization, and quality search run purely inside your browser memory with zero network traffic.',
+    },
+    pdf: {
+      heading: 'About PDF metadata cleaning and merging',
+      whenToUseTitle: 'When to use this',
+      whenToUse:
+        'Use this PDF sanitizer to strip hidden author names, Word/Acrobat creator info, and dates, or merge and reorder pages safely.',
+      beforeAfterTitle: 'Before → After',
+      beforeLabel: 'Before',
+      beforeText: 'Separate PDF documents carrying /Info properties, Author tags, and XMP XML streams.',
+      afterLabel: 'After',
+      afterText: 'Combined, reordered PDF with cleaned Info dictionary and scrubbed XMP metadata.',
+      localTitle: '100% Local',
+      localText:
+        'Document parsing, page thumbnails, rotation, and PDF rebuilding execute locally via WebAssembly/JS with zero uploads.',
     },
   },
 } as const;

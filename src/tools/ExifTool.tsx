@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
   ClipboardCopy,
   Download,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Dropzone } from '../components/Dropzone';
 import { FilenameInput } from '../components/FilenameInput';
+import { ToolGuide } from '../components/ToolGuide';
 import { useWorkbench } from '../context/WorkbenchContext';
 import { useLocale } from '../locales/useLocale';
 import { loadImageFromFile } from '../utils/canvas';
@@ -29,6 +31,7 @@ import {
   getDefaultOutputBaseName,
   sanitizeFinalFilename,
 } from '../utils/format';
+import { useCopyFeedback } from '../utils/useCopyFeedback';
 
 export const ExifTool: React.FC = () => {
   const t = useLocale();
@@ -43,6 +46,7 @@ export const ExifTool: React.FC = () => {
   const [outputName, setOutputName] = useState('');
   const [busy, setBusy] = useState(false);
   const [filterText, setFilterText] = useState('');
+  const { copied, triggerCopied, resetCopied } = useCopyFeedback();
 
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -62,6 +66,7 @@ export const ExifTool: React.FC = () => {
       setScrubResult(null);
       setRevealValues(false);
       setFilterText('');
+      resetCopied();
       try {
         const [loaded, meta] = await Promise.all([
           loadImageFromFile(file),
@@ -81,7 +86,7 @@ export const ExifTool: React.FC = () => {
         setBusy(false);
       }
     },
-    [revokePreview, showToast, t.common.errorLoadImage],
+    [revokePreview, resetCopied, showToast, t.common.errorLoadImage],
   );
 
   useEffect(() => {
@@ -129,12 +134,14 @@ export const ExifTool: React.FC = () => {
     setScrubResult(null);
     setRevealValues(false);
     setFilterText('');
+    resetCopied();
   };
 
   const handleCopyClean = async () => {
     if (!scrubResult) return;
     try {
       await copyImageBlobToClipboard(scrubResult.blob);
+      triggerCopied();
       showToast(t.common.copiedToClipboard, 'success');
     } catch {
       showToast(t.common.clipboardUnsupported, 'error');
@@ -355,10 +362,19 @@ export const ExifTool: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => void handleCopyClean()}
-                            className="inline-flex items-center gap-2 rounded-[10px] border border-hairline-strong bg-surface px-4 py-2 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
+                            className={[
+                              'inline-flex items-center gap-2 rounded-[10px] border px-4 py-2 font-sans text-xs font-medium transition-colors',
+                              copied
+                                ? 'border-clean-border bg-clean-bg text-clean'
+                                : 'border-hairline-strong bg-surface text-ink hover:bg-surface-raised',
+                            ].join(' ')}
                           >
-                            <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
-                            {t.common.copyClipboard}
+                            {copied ? (
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                            {copied ? t.common.copiedInline : t.common.copyClipboard}
                           </button>
                         </div>
                       </>
@@ -548,6 +564,8 @@ export const ExifTool: React.FC = () => {
           </section>
         </>
       )}
+
+      <ToolGuide guide={t.guides.exif} />
     </div>
   );
 };

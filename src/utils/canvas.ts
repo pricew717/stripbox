@@ -1,3 +1,5 @@
+import UPNG from 'upng-js';
+
 export function disposeCanvas(canvas: HTMLCanvasElement | null): void {
   if (!canvas) return;
   canvas.width = 0;
@@ -92,6 +94,17 @@ export function injectJpegExifSegment(jpegBytes: Uint8Array, app1Segment: Uint8A
   return output;
 }
 
+/**
+ * Maps normalized quality (0.10..1.00) to UPNG color palette size.
+ * Returns 0 (lossless 32-bit PNG) at >= 100%, or 16..256 indexed colors for 10%..99%.
+ */
+export function qualityToPngColors(quality: number): number {
+  const pct = Math.round(quality * 100);
+  if (pct >= 100) return 0;
+  const clamped = Math.max(10, Math.min(99, pct));
+  return Math.max(16, Math.min(256, Math.round(16 + ((clamped - 10) / 89) * 240)));
+}
+
 export interface ReencodeOptions {
   mimeType: string;
   quality?: number;
@@ -136,19 +149,29 @@ export async function reencodeImage(
   ctx.drawImage(img, 0, 0, targetW, targetH);
 
   try {
-    let blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (result) => {
-          if (!result) {
-            reject(new Error(`Browser failed to encode ${options.mimeType}.`));
-            return;
-          }
-          resolve(result);
-        },
-        options.mimeType,
-        options.mimeType === 'image/png' ? undefined : options.quality ?? 0.85,
-      );
-    });
+    const pngColors =
+      options.mimeType === 'image/png' ? qualityToPngColors(options.quality ?? 1) : 0;
+
+    let blob: Blob;
+    if (options.mimeType === 'image/png' && pngColors > 0) {
+      const imageData = ctx.getImageData(0, 0, targetW, targetH);
+      const encoded = UPNG.encode([imageData.data.buffer], targetW, targetH, pngColors);
+      blob = new Blob([encoded], { type: 'image/png' });
+    } else {
+      blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (result) => {
+            if (!result) {
+              reject(new Error(`Browser failed to encode ${options.mimeType}.`));
+              return;
+            }
+            resolve(result);
+          },
+          options.mimeType,
+          options.mimeType === 'image/png' ? undefined : options.quality ?? 0.85,
+        );
+      });
+    }
 
     if (options.mimeType === 'image/jpeg' && options.preserveExifFrom) {
       const exifSeg = extractJpegExifSegment(options.preserveExifFrom);
@@ -165,4 +188,108 @@ export async function reencodeImage(
   } finally {
     disposeCanvas(canvas);
   }
+}
+
+export interface TargetSizeOptions extends Omit<ReencodeOptions, 'quality'> {
+  targetBytes: number;
+}
+
+export interface TargetSizeResult {
+  blob: Blob;
+  width: number;
+  height: number;
+  quality: number;
+  metTarget: boolean;
+  downscaled: boolean;
+}
+
+/**
+ * Binary-searches quality (and falls back to gentle downscaling if needed) so the
+ * encoded image fits at or under `targetBytes` completely inside browser memory.
+ */
+export async function reencodeToTargetSize(
+  img: HTMLImageElement,
+  options: TargetSizeOptions,
+): Promise<TargetSizeResult> {
+  const { targetBytes, ...baseOpts } = options;
+  const initialQuality = baseOpts.mimeType === 'image/png' ? 1.0 : 0.98;
+  const first = await reencodeImage(img, { ...baseOpts, quality: initialQuality });
+
+  if (first.blob.size <= targetBytes) {
+    return { ...first, quality: initialQuality, metTarget: true, downscaled: false };
+  }
+
+  let low = 0.1;
+  let high = baseOpts.mimeType === 'image/png' ? 0.99 : 0.98;
+  let bestFit: (TargetSizeResult & { q: number }) | null = null;
+  let smallest: TargetSizeResult = {
+    ...first,
+    quality: initialQuality,
+    metTarget: false,
+    downscaled: false,
+  };
+
+  for (let i = 0; i < 6; i += 1) {
+    const mid = Math.round(((low + high) / 2) * 100) / 100;
+    const candidate = await reencodeImage(img, { ...baseOpts, quality: mid });
+
+    if (candidate.blob.size < smallest.blob.size) {
+      smallest = { ...candidate, quality: mid, metTarget: false, downscaled: false };
+    }
+
+    if (candidate.blob.size <= targetBytes) {
+      bestFit = { ...candidate, quality: mid, metTarget: true, downscaled: false, q: mid };
+      low = Math.min(high, Math.round((mid + 0.01) * 100) / 100);
+    } else {
+      high = Math.max(low, Math.round((mid - 0.01) * 100) / 100);
+    }
+    if (low > high) break;
+  }
+
+  if (bestFit) {
+    return {
+      blob: bestFit.blob,
+      width: bestFit.width,
+      height: bestFit.height,
+      quality: bestFit.q,
+      metTarget: true,
+      downscaled: false,
+    };
+  }
+
+  // Gentle downscale fallback when lowest quality alone still exceeds targetBytes
+  const baseW = Math.min(img.naturalWidth, baseOpts.maxWidth || img.naturalWidth);
+  const baseH = Math.min(img.naturalHeight, baseOpts.maxHeight || img.naturalHeight);
+  const fallbackSteps: [number, number][] = [
+    [0.78, 0.65],
+    [0.6, 0.35],
+    [0.45, 0.2],
+  ];
+
+  for (const [scale, fallbackQ] of fallbackSteps) {
+    const candidate = await reencodeImage(img, {
+      ...baseOpts,
+      quality: fallbackQ,
+      maxWidth: Math.max(16, Math.round(baseW * scale)),
+      maxHeight: Math.max(16, Math.round(baseH * scale)),
+    });
+    if (candidate.blob.size <= targetBytes) {
+      return {
+        ...candidate,
+        quality: fallbackQ,
+        metTarget: true,
+        downscaled: true,
+      };
+    }
+    if (candidate.blob.size < smallest.blob.size) {
+      smallest = {
+        ...candidate,
+        quality: fallbackQ,
+        metTarget: false,
+        downscaled: true,
+      };
+    }
+  }
+
+  return smallest;
 }

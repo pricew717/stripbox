@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Dropzone } from '../components/Dropzone';
 import { FilenameInput } from '../components/FilenameInput';
+import { ToolGuide } from '../components/ToolGuide';
 import { useWorkbench } from '../context/WorkbenchContext';
 import { useLocale } from '../locales/useLocale';
 import {
@@ -256,6 +257,15 @@ export const PdfTool: React.FC = () => {
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               {t.pdf.clearAll}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleExport()}
+              className="inline-flex items-center gap-1.5 rounded-[10px] bg-action px-4 py-2 font-sans text-sm font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              {busy ? t.pdf.exporting : t.pdf.exportBtn}
             </button>
           </div>
         )}
@@ -502,6 +512,8 @@ export const PdfTool: React.FC = () => {
           </aside>
         </div>
       )}
+
+      <ToolGuide guide={t.guides.pdf} />
     </div>
   );
 };

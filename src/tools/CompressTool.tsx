@@ -1,11 +1,18 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ClipboardCopy, Download, MoveHorizontal, RefreshCw, Trash2 } from 'lucide-react';
+import { Check, ClipboardCopy, Download, MoveHorizontal, RefreshCw, Trash2 } from 'lucide-react';
 import { Dropzone } from '../components/Dropzone';
 import { FilenameInput } from '../components/FilenameInput';
 import { RangeSlider } from '../components/RangeSlider';
+import { ToolGuide } from '../components/ToolGuide';
 import { useWorkbench } from '../context/WorkbenchContext';
 import { useLocale } from '../locales/useLocale';
-import { detectAvifEncodeSupport, loadImageFromFile, reencodeImage } from '../utils/canvas';
+import {
+  detectAvifEncodeSupport,
+  loadImageFromFile,
+  qualityToPngColors,
+  reencodeImage,
+  reencodeToTargetSize,
+} from '../utils/canvas';
 import {
   copyImageBlobToClipboard,
   downloadBlob,
@@ -14,6 +21,7 @@ import {
   getDefaultOutputBaseName,
   sanitizeFinalFilename,
 } from '../utils/format';
+import { useCopyFeedback } from '../utils/useCopyFeedback';
 
 type OutputFormat = 'image/webp' | 'image/jpeg' | 'image/png' | 'image/avif';
 
@@ -42,7 +50,15 @@ export const CompressTool: React.FC = () => {
   const [maxWidth, setMaxWidth] = useState<number>(1920);
   const [maxHeight, setMaxHeight] = useState<number>(1080);
   const [stripExif, setStripExif] = useState<boolean>(true);
+  const [targetSizeEnabled, setTargetSizeEnabled] = useState<boolean>(false);
+  const [targetKb, setTargetKb] = useState<number>(500);
+  const [targetMeta, setTargetMeta] = useState<{
+    quality: number;
+    metTarget: boolean;
+    downscaled: boolean;
+  } | null>(null);
   const [outputName, setOutputName] = useState<string>('');
+  const { copied, triggerCopied, resetCopied } = useCopyFeedback();
 
   const [compressedBlob, setCompressedBlob] = useState<Blob | null>(null);
   const [compressedUrl, setCompressedUrl] = useState<string | null>(null);
@@ -60,6 +76,8 @@ export const CompressTool: React.FC = () => {
   const maxWId = useId();
   const maxHId = useId();
   const stripExifId = useId();
+  const targetToggleId = useId();
+  const targetKbId = useId();
 
   useEffect(() => {
     return () => {
@@ -89,11 +107,12 @@ export const CompressTool: React.FC = () => {
         setMaxWidth(loaded.width);
         setMaxHeight(loaded.height);
         setSplitPercent(50);
+        resetCopied();
       } catch {
         showToast(t.common.errorLoadImage, 'error');
       }
     },
-    [showToast, t.common.errorLoadImage],
+    [resetCopied, showToast, t.common.errorLoadImage],
   );
 
   useEffect(() => {
@@ -108,21 +127,45 @@ export const CompressTool: React.FC = () => {
 
     const timer = window.setTimeout(async () => {
       try {
-        const result = await reencodeImage(loadedImg, {
-          mimeType: format,
-          quality: quality / 100,
-          maxWidth: resizeEnabled ? maxWidth : undefined,
-          maxHeight: resizeEnabled ? maxHeight : undefined,
-          preserveExifFrom: !stripExif ? sourceBuffer : null,
-        });
-        if (cancelled) return;
-        const nextUrl = URL.createObjectURL(result.blob);
-        setCompressedUrl((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return nextUrl;
-        });
-        setCompressedBlob(result.blob);
-        setCompressedDims({ width: result.width, height: result.height });
+        if (targetSizeEnabled) {
+          const result = await reencodeToTargetSize(loadedImg, {
+            mimeType: format,
+            targetBytes: Math.max(10, targetKb) * 1024,
+            maxWidth: resizeEnabled ? maxWidth : undefined,
+            maxHeight: resizeEnabled ? maxHeight : undefined,
+            preserveExifFrom: !stripExif ? sourceBuffer : null,
+          });
+          if (cancelled) return;
+          const nextUrl = URL.createObjectURL(result.blob);
+          setCompressedUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return nextUrl;
+          });
+          setCompressedBlob(result.blob);
+          setCompressedDims({ width: result.width, height: result.height });
+          setTargetMeta({
+            quality: result.quality,
+            metTarget: result.metTarget,
+            downscaled: result.downscaled,
+          });
+        } else {
+          const result = await reencodeImage(loadedImg, {
+            mimeType: format,
+            quality: quality / 100,
+            maxWidth: resizeEnabled ? maxWidth : undefined,
+            maxHeight: resizeEnabled ? maxHeight : undefined,
+            preserveExifFrom: !stripExif ? sourceBuffer : null,
+          });
+          if (cancelled) return;
+          const nextUrl = URL.createObjectURL(result.blob);
+          setCompressedUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return nextUrl;
+          });
+          setCompressedBlob(result.blob);
+          setCompressedDims({ width: result.width, height: result.height });
+          setTargetMeta(null);
+        }
       } catch {
         if (!cancelled) {
           showToast(t.common.errorLoadImage, 'error');
@@ -140,6 +183,8 @@ export const CompressTool: React.FC = () => {
     loadedImg,
     format,
     quality,
+    targetSizeEnabled,
+    targetKb,
     resizeEnabled,
     maxWidth,
     maxHeight,
@@ -174,6 +219,8 @@ export const CompressTool: React.FC = () => {
     setOrigDims(null);
     setCompressedBlob(null);
     setCompressedDims(null);
+    setTargetMeta(null);
+    resetCopied();
   };
 
   const currentExt = FORMAT_META.find((m) => m.mime === format)?.ext ?? 'webp';
@@ -188,6 +235,7 @@ export const CompressTool: React.FC = () => {
     if (!compressedBlob) return;
     try {
       await copyImageBlobToClipboard(compressedBlob);
+      triggerCopied();
       showToast(t.common.copiedToClipboard, 'success');
     } catch {
       showToast(t.common.clipboardUnsupported, 'error');
@@ -415,13 +463,70 @@ export const CompressTool: React.FC = () => {
                   max={100}
                   step={1}
                   unit="%"
-                  disabled={format === 'image/png'}
+                  disabled={targetSizeEnabled}
                   onChange={setQuality}
                 />
-                {format === 'image/png' && (
+                {format === 'image/png' && !targetSizeEnabled && (
                   <p className="mt-1 font-sans text-xs text-ink-muted">
-                    {t.compress.losslessNote}
+                    {quality >= 100
+                      ? t.compress.pngLosslessNote
+                      : `${t.compress.pngIndexedNotePrefix}${qualityToPngColors(quality / 100)}${t.compress.pngIndexedNoteSuffix}`}
                   </p>
+                )}
+              </div>
+
+              <div className="border-t border-hairline pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor={targetToggleId}
+                    className="font-sans text-xs font-medium text-ink"
+                  >
+                    {t.compress.targetSizeToggle}
+                  </label>
+                  <input
+                    id={targetToggleId}
+                    type="checkbox"
+                    checked={targetSizeEnabled}
+                    onChange={(e) => setTargetSizeEnabled(e.target.checked)}
+                    className="h-4 w-4 accent-action"
+                  />
+                </div>
+
+                {targetSizeEnabled && (
+                  <div className="mt-2.5 flex flex-col gap-1.5">
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor={targetKbId}
+                        className="font-sans text-xs text-ink-muted"
+                      >
+                        {t.compress.targetSizeLabel}
+                      </label>
+                      <input
+                        id={targetKbId}
+                        type="number"
+                        min={10}
+                        max={25000}
+                        step={10}
+                        value={targetKb}
+                        onChange={(e) => setTargetKb(Math.max(10, Number(e.target.value) || 10))}
+                        className="w-28 rounded-lg border border-hairline-strong bg-canvas px-2.5 py-1 font-mono text-xs text-ink"
+                      />
+                    </div>
+                    {targetMeta && !encoding && (
+                      <p
+                        className={[
+                          'font-sans text-xs',
+                          targetMeta.metTarget ? 'text-clean' : 'text-alert',
+                        ].join(' ')}
+                      >
+                        {targetMeta.metTarget
+                          ? `${t.compress.targetSizeMetPrefix} ${Math.round(targetMeta.quality * 100)}%${
+                              targetMeta.downscaled ? ` (${t.compress.targetSizeDownscaled})` : ''
+                            }`
+                          : t.compress.targetSizeUnmet}
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -524,15 +629,26 @@ export const CompressTool: React.FC = () => {
                 type="button"
                 disabled={!compressedBlob || encoding}
                 onClick={() => void handleCopy()}
-                className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-hairline-strong bg-surface px-4 py-2 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised disabled:opacity-50"
+                className={[
+                  'flex w-full items-center justify-center gap-2 rounded-[10px] border px-4 py-2 font-sans text-xs font-medium transition-colors disabled:opacity-50',
+                  copied
+                    ? 'border-clean-border bg-clean-bg text-clean'
+                    : 'border-hairline-strong bg-surface text-ink hover:bg-surface-raised',
+                ].join(' ')}
               >
-                <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
-                {t.common.copyClipboard}
+                {copied ? (
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {copied ? t.common.copiedInline : t.common.copyClipboard}
               </button>
             </div>
           </aside>
         </div>
       )}
+
+      <ToolGuide guide={t.guides.compress} />
     </div>
   );
 };

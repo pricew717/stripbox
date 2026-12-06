@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Check,
   ClipboardCopy,
   Download,
   Redo2,
@@ -11,10 +12,12 @@ import {
 import { Dropzone } from '../components/Dropzone';
 import { FilenameInput } from '../components/FilenameInput';
 import { RangeSlider } from '../components/RangeSlider';
+import { ToolGuide } from '../components/ToolGuide';
 import { useWorkbench } from '../context/WorkbenchContext';
 import { useLocale } from '../locales/useLocale';
 import { loadImageFromFile } from '../utils/canvas';
 import { createSampleImageFile } from '../utils/sampleImage';
+import { useCopyFeedback } from '../utils/useCopyFeedback';
 import {
   copyImageBlobToClipboard,
   downloadBlob,
@@ -47,6 +50,7 @@ export const RedactTool: React.FC = () => {
   const [redoStack, setRedoStack] = useState<RedactionRegion[]>([]);
   const [draftRegion, setDraftRegion] = useState<RedactionRegion | null>(null);
   const [busy, setBusy] = useState(false);
+  const { copied, triggerCopied, resetCopied } = useCopyFeedback();
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -74,13 +78,14 @@ export const RedactTool: React.FC = () => {
         setRegions([]);
         setRedoStack([]);
         setDraftRegion(null);
+        resetCopied();
       } catch {
         showToast(t.common.errorLoadImage, 'error');
       } finally {
         setBusy(false);
       }
     },
-    [showToast, t.common.errorLoadImage],
+    [resetCopied, showToast, t.common.errorLoadImage],
   );
 
   useEffect(() => {
@@ -246,6 +251,7 @@ export const RedactTool: React.FC = () => {
     try {
       const { blob } = await exportRedactedImage(loadedImg, regions, sourceFile.name, 'image/png');
       await copyImageBlobToClipboard(blob);
+      triggerCopied();
       showToast(t.common.copiedToClipboard, 'success');
     } catch {
       showToast(t.common.clipboardUnsupported, 'error');
@@ -265,6 +271,7 @@ export const RedactTool: React.FC = () => {
     setRegions([]);
     setRedoStack([]);
     setDraftRegion(null);
+    resetCopied();
   };
 
   const handleLoadSample = async () => {
@@ -537,15 +544,26 @@ export const RedactTool: React.FC = () => {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleCopy()}
-                className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-hairline-strong bg-surface px-4 py-2 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised disabled:opacity-50"
+                className={[
+                  'flex w-full items-center justify-center gap-2 rounded-[10px] border px-4 py-2 font-sans text-xs font-medium transition-colors disabled:opacity-50',
+                  copied
+                    ? 'border-clean-border bg-clean-bg text-clean'
+                    : 'border-hairline-strong bg-surface text-ink hover:bg-surface-raised',
+                ].join(' ')}
               >
-                <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
-                {t.common.copyClipboard}
+                {copied ? (
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ClipboardCopy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {copied ? t.common.copiedInline : t.common.copyClipboard}
               </button>
             </div>
           </aside>
         </div>
       )}
+
+      <ToolGuide guide={t.guides.redact} />
     </div>
   );
 };
