@@ -126,8 +126,13 @@ export function renderRedactedCanvas(
   canvasWidth: number,
   canvasHeight: number,
   draftRegion?: RedactionRegion | null,
+  backgroundColor?: string,
 ): void {
   ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+  if (backgroundColor) {
+    ctx.fillStyle = backgroundColor;
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+  }
   ctx.drawImage(img, 0, 0, canvasWidth, canvasHeight);
 
   const scaleX = canvasWidth / img.naturalWidth;
@@ -190,11 +195,15 @@ export async function exportRedactedImage(
   }
 
   try {
-    if (format === 'image/jpeg') {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-    renderRedactedCanvas(ctx, img, regions, canvas.width, canvas.height, null);
+    renderRedactedCanvas(
+      ctx,
+      img,
+      regions,
+      canvas.width,
+      canvas.height,
+      null,
+      format === 'image/jpeg' ? '#FFFFFF' : undefined,
+    );
 
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(

@@ -102,19 +102,7 @@ export const ExifTool: React.FC = () => {
     try {
       const result = await scrubImageMetadata(sourceFile, report);
       setScrubResult(result);
-      // Update Risk Report and Raw Inspector to reflect verified clean post-scrub state
-      setReport({
-        totalTags: 0,
-        highRiskCount: 0,
-        risks: {
-          gps: { detected: false },
-          device: { detected: false, details: [] },
-          software: { detected: false, details: [] },
-          timestamp: { detected: false, details: [] },
-          lens: { detected: false, details: [] },
-        },
-        tags: [],
-      });
+      setReport(result.verifiedReport);
     } catch {
       showToast(t.common.errorLoadImage, 'error');
     } finally {
