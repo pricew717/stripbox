@@ -9,10 +9,12 @@ import { useLocale } from '../locales/useLocale';
 import {
   detectAvifEncodeSupport,
   loadImageFromFile,
+  pngHasMetadata,
   qualityToPngColors,
   reencodeImage,
   reencodeToTargetSize,
 } from '../utils/canvas';
+import { createSampleImageFile } from '../utils/sampleImage';
 import {
   copyImageBlobToClipboard,
   downloadBlob,
@@ -31,6 +33,9 @@ const FORMAT_META: { mime: OutputFormat; label: string; ext: string }[] = [
   { mime: 'image/png', label: 'PNG', ext: 'png' },
   { mime: 'image/avif', label: 'AVIF', ext: 'avif' },
 ];
+
+const MIN_TARGET_KB = 10;
+const MAX_TARGET_KB = 20000;
 
 export const CompressTool: React.FC = () => {
   const t = useLocale();
@@ -52,11 +57,15 @@ export const CompressTool: React.FC = () => {
   const [stripExif, setStripExif] = useState<boolean>(true);
   const [targetSizeEnabled, setTargetSizeEnabled] = useState<boolean>(false);
   const [targetKb, setTargetKb] = useState<number>(500);
+  const [targetKbInput, setTargetKbInput] = useState<string>('500');
+  const [allowAutoResize, setAllowAutoResize] = useState<boolean>(false);
   const [targetMeta, setTargetMeta] = useState<{
     quality: number;
     metTarget: boolean;
     downscaled: boolean;
   } | null>(null);
+  const [keptOriginal, setKeptOriginal] = useState<boolean>(false);
+  const [loadingSample, setLoadingSample] = useState<boolean>(false);
   const [outputName, setOutputName] = useState<string>('');
   const { copied, triggerCopied, resetCopied } = useCopyFeedback();
 
@@ -78,6 +87,7 @@ export const CompressTool: React.FC = () => {
   const stripExifId = useId();
   const targetToggleId = useId();
   const targetKbId = useId();
+  const allowAutoResizeId = useId();
 
   useEffect(() => {
     return () => {
@@ -107,6 +117,7 @@ export const CompressTool: React.FC = () => {
         setMaxWidth(loaded.width);
         setMaxHeight(loaded.height);
         setSplitPercent(50);
+        setKeptOriginal(false);
         resetCopied();
       } catch {
         showToast(t.common.errorLoadImage, 'error');
@@ -114,6 +125,45 @@ export const CompressTool: React.FC = () => {
     },
     [resetCopied, showToast, t.common.errorLoadImage],
   );
+
+  const handleLoadSample = async () => {
+    setLoadingSample(true);
+    try {
+      const sample = await createSampleImageFile();
+      await loadFile(sample);
+    } catch {
+      showToast(t.common.errorLoadImage, 'error');
+    } finally {
+      setLoadingSample(false);
+    }
+  };
+
+  const commitTargetKb = useCallback(
+    (raw: string) => {
+      const trimmed = raw.trim();
+      if (!trimmed) {
+        setTargetKbInput(String(targetKb));
+        return;
+      }
+      const parsed = Number(trimmed);
+      if (!Number.isFinite(parsed)) {
+        setTargetKbInput(String(targetKb));
+        return;
+      }
+      const clamped = Math.max(MIN_TARGET_KB, Math.min(MAX_TARGET_KB, Math.round(parsed)));
+      setTargetKb(clamped);
+      setTargetKbInput(String(clamped));
+    },
+    [targetKb],
+  );
+
+  const stepTargetKb = (delta: number) => {
+    const parsed = Number(targetKbInput);
+    const current = Number.isFinite(parsed) && targetKbInput.trim() !== '' ? parsed : targetKb;
+    const clamped = Math.max(MIN_TARGET_KB, Math.min(MAX_TARGET_KB, Math.round(current + delta)));
+    setTargetKb(clamped);
+    setTargetKbInput(String(clamped));
+  };
 
   useEffect(() => {
     const queued = consumePendingFile('/compress');
@@ -127,26 +177,48 @@ export const CompressTool: React.FC = () => {
 
     const timer = window.setTimeout(async () => {
       try {
+        const isSourcePng =
+          Boolean(sourceFile) &&
+          (sourceFile!.type === 'image/png' || sourceFile!.name.toLowerCase().endsWith('.png'));
+        const canKeepOriginalPng =
+          isSourcePng &&
+          format === 'image/png' &&
+          !resizeEnabled &&
+          Boolean(sourceBuffer) &&
+          (!stripExif || !pngHasMetadata(sourceBuffer!));
+
         if (targetSizeEnabled) {
+          const clampedKb = Math.max(MIN_TARGET_KB, Math.min(MAX_TARGET_KB, targetKb));
+          const targetBytes = clampedKb * 1024;
           const result = await reencodeToTargetSize(loadedImg, {
             mimeType: format,
-            targetBytes: Math.max(10, targetKb) * 1024,
+            targetBytes,
+            allowAutoResize,
             maxWidth: resizeEnabled ? maxWidth : undefined,
             maxHeight: resizeEnabled ? maxHeight : undefined,
             preserveExifFrom: !stripExif ? sourceBuffer : null,
           });
           if (cancelled) return;
-          const nextUrl = URL.createObjectURL(result.blob);
+          const keepOrig =
+            canKeepOriginalPng &&
+            Boolean(sourceFile) &&
+            !result.downscaled &&
+            result.width === loadedImg.naturalWidth &&
+            result.height === loadedImg.naturalHeight &&
+            result.blob.size > sourceFile!.size;
+          const finalBlob: Blob = keepOrig ? sourceFile! : result.blob;
+          const nextUrl = URL.createObjectURL(finalBlob);
           setCompressedUrl((prev) => {
             if (prev) URL.revokeObjectURL(prev);
             return nextUrl;
           });
-          setCompressedBlob(result.blob);
+          setCompressedBlob(finalBlob);
           setCompressedDims({ width: result.width, height: result.height });
+          setKeptOriginal(keepOrig);
           setTargetMeta({
-            quality: result.quality,
-            metTarget: result.metTarget,
-            downscaled: result.downscaled,
+            quality: keepOrig ? 1 : result.quality,
+            metTarget: keepOrig ? sourceFile!.size <= targetBytes : result.metTarget,
+            downscaled: keepOrig ? false : result.downscaled,
           });
         } else {
           const result = await reencodeImage(loadedImg, {
@@ -157,13 +229,21 @@ export const CompressTool: React.FC = () => {
             preserveExifFrom: !stripExif ? sourceBuffer : null,
           });
           if (cancelled) return;
-          const nextUrl = URL.createObjectURL(result.blob);
+          const keepOrig =
+            canKeepOriginalPng &&
+            Boolean(sourceFile) &&
+            result.width === loadedImg.naturalWidth &&
+            result.height === loadedImg.naturalHeight &&
+            result.blob.size > sourceFile!.size;
+          const finalBlob: Blob = keepOrig ? sourceFile! : result.blob;
+          const nextUrl = URL.createObjectURL(finalBlob);
           setCompressedUrl((prev) => {
             if (prev) URL.revokeObjectURL(prev);
             return nextUrl;
           });
-          setCompressedBlob(result.blob);
+          setCompressedBlob(finalBlob);
           setCompressedDims({ width: result.width, height: result.height });
+          setKeptOriginal(keepOrig);
           setTargetMeta(null);
         }
       } catch {
@@ -181,10 +261,12 @@ export const CompressTool: React.FC = () => {
     };
   }, [
     loadedImg,
+    sourceFile,
     format,
     quality,
     targetSizeEnabled,
     targetKb,
+    allowAutoResize,
     resizeEnabled,
     maxWidth,
     maxHeight,
@@ -220,10 +302,17 @@ export const CompressTool: React.FC = () => {
     setCompressedBlob(null);
     setCompressedDims(null);
     setTargetMeta(null);
+    setKeptOriginal(false);
     resetCopied();
   };
 
   const currentExt = FORMAT_META.find((m) => m.mime === format)?.ext ?? 'webp';
+  const autoQualityPct = targetMeta ? Math.round(targetMeta.quality * 100) : quality;
+  const dimsChanged = Boolean(
+    origDims &&
+      compressedDims &&
+      (compressedDims.width !== origDims.width || compressedDims.height !== origDims.height),
+  );
 
   const handleDownload = () => {
     if (!compressedBlob || !sourceFile) return;
@@ -298,6 +387,11 @@ export const CompressTool: React.FC = () => {
             onFiles={(files) => {
               if (files[0]) void loadFile(files[0]);
             }}
+            sampleAction={{
+              label: t.common.trySampleImage,
+              onClick: () => void handleLoadSample(),
+              disabled: loadingSample,
+            }}
           />
         </div>
       ) : (
@@ -322,6 +416,12 @@ export const CompressTool: React.FC = () => {
                 >
                   {encoding ? t.compress.encoding : deltaPct}
                 </span>
+                {dimsChanged && origDims && compressedDims && !encoding && (
+                  <span className="text-ink-muted">
+                    · {origDims.width}×{origDims.height} → {compressedDims.width}×
+                    {compressedDims.height}
+                  </span>
+                )}
               </div>
 
               <span className="text-ink-muted">
@@ -458,11 +558,18 @@ export const CompressTool: React.FC = () => {
               <div className="border-t border-hairline pt-3">
                 <RangeSlider
                   label={t.compress.qualityLabel}
-                  value={quality}
+                  value={targetSizeEnabled ? autoQualityPct : quality}
                   min={10}
                   max={100}
                   step={1}
                   unit="%"
+                  displayValue={
+                    targetSizeEnabled
+                      ? encoding
+                        ? `${t.compress.autoQualityPrefix} · …`
+                        : `${t.compress.autoQualityPrefix} · ${autoQualityPct}%`
+                      : undefined
+                  }
                   disabled={targetSizeEnabled}
                   onChange={setQuality}
                 />
@@ -472,6 +579,9 @@ export const CompressTool: React.FC = () => {
                       ? t.compress.pngLosslessNote
                       : `${t.compress.pngIndexedNotePrefix}${qualityToPngColors(quality / 100)}${t.compress.pngIndexedNoteSuffix}`}
                   </p>
+                )}
+                {keptOriginal && !encoding && (
+                  <p className="mt-1 font-sans text-xs text-clean">{t.compress.keptOriginalNote}</p>
                 )}
               </div>
 
@@ -493,7 +603,10 @@ export const CompressTool: React.FC = () => {
                 </div>
 
                 {targetSizeEnabled && (
-                  <div className="mt-2.5 flex flex-col gap-1.5">
+                  <div className="mt-2.5 flex flex-col gap-2">
+                    <p className="font-sans text-xs text-ink-muted">
+                      {t.compress.targetSizeHelper}
+                    </p>
                     <div className="flex items-center gap-2">
                       <label
                         htmlFor={targetKbId}
@@ -503,13 +616,52 @@ export const CompressTool: React.FC = () => {
                       </label>
                       <input
                         id={targetKbId}
-                        type="number"
-                        min={10}
-                        max={25000}
-                        step={10}
-                        value={targetKb}
-                        onChange={(e) => setTargetKb(Math.max(10, Number(e.target.value) || 10))}
+                        type="text"
+                        inputMode="numeric"
+                        value={targetKbInput}
+                        onChange={(e) => {
+                          const next = e.target.value.replace(/[^\d]/g, '');
+                          setTargetKbInput(next);
+                          if (next !== '') {
+                            const parsed = Number(next);
+                            if (
+                              Number.isFinite(parsed) &&
+                              parsed >= MIN_TARGET_KB &&
+                              parsed <= MAX_TARGET_KB
+                            ) {
+                              setTargetKb(Math.round(parsed));
+                            }
+                          }
+                        }}
+                        onBlur={() => commitTargetKb(targetKbInput)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            commitTargetKb(targetKbInput);
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            stepTargetKb(10);
+                          } else if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            stepTargetKb(-10);
+                          }
+                        }}
                         className="w-28 rounded-lg border border-hairline-strong bg-canvas px-2.5 py-1 font-mono text-xs text-ink"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={allowAutoResizeId}
+                        className="font-sans text-xs text-ink-muted"
+                      >
+                        {t.compress.allowAutoResizeToggle}
+                      </label>
+                      <input
+                        id={allowAutoResizeId}
+                        type="checkbox"
+                        checked={allowAutoResize}
+                        onChange={(e) => setAllowAutoResize(e.target.checked)}
+                        className="h-4 w-4 accent-action"
                       />
                     </div>
                     {targetMeta && !encoding && (
@@ -521,9 +673,19 @@ export const CompressTool: React.FC = () => {
                       >
                         {targetMeta.metTarget
                           ? `${t.compress.targetSizeMetPrefix} ${Math.round(targetMeta.quality * 100)}%${
-                              targetMeta.downscaled ? ` (${t.compress.targetSizeDownscaled})` : ''
+                              targetMeta.downscaled && origDims && compressedDims
+                                ? ` · ${origDims.width}×${origDims.height} → ${compressedDims.width}×${compressedDims.height}`
+                                : ''
                             }`
-                          : t.compress.targetSizeUnmet}
+                          : !allowAutoResize && compressedBlob
+                            ? `${t.compress.targetSizeUnmetNoResizePrefix} ${formatBytes(compressedBlob.size)} ${t.compress.targetSizeUnmetNoResizeMiddle} ${targetKb} KB`
+                            : `${t.compress.targetSizeUnmet}${
+                                compressedBlob ? ` (${formatBytes(compressedBlob.size)})` : ''
+                              }${
+                                targetMeta.downscaled && origDims && compressedDims
+                                  ? ` · ${origDims.width}×${origDims.height} → ${compressedDims.width}×${compressedDims.height}`
+                                  : ''
+                              }`}
                       </p>
                     )}
                   </div>

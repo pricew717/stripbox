@@ -7,6 +7,7 @@ interface RangeSliderProps {
   max: number;
   step?: number;
   unit?: string;
+  displayValue?: string;
   disabled?: boolean;
   onChange: (value: number) => void;
 }
@@ -18,6 +19,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
   max,
   step = 1,
   unit = '',
+  displayValue,
   disabled = false,
   onChange,
 }) => {
@@ -32,16 +34,20 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
     el.style.setProperty('--control-value', String(value));
   }, [value, min, max]);
 
+  const shownValue = displayValue ?? `${value}${unit}`;
+
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between gap-2">
+      <div
+        className={[
+          'flex items-center justify-between gap-2 transition-opacity',
+          disabled ? 'opacity-60' : '',
+        ].join(' ')}
+      >
         <label htmlFor={id} className="font-sans text-xs font-medium text-ink-muted">
           {label}
         </label>
-        <span className="font-mono text-xs font-medium text-ink">
-          {value}
-          {unit}
-        </span>
+        <span className="font-mono text-xs font-medium text-ink">{shownValue}</span>
       </div>
       <input
         ref={inputRef}
@@ -52,7 +58,7 @@ export const RangeSlider: React.FC<RangeSliderProps> = ({
         step={step}
         value={value}
         disabled={disabled}
-        aria-valuetext={`${value}${unit}`}
+        aria-valuetext={shownValue}
         onChange={(e) => onChange(Number(e.target.value))}
         className="nt-slider"
       />

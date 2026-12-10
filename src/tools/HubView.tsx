@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FileText, Gauge, ImageOff, ScanEye } from 'lucide-react';
 import { Dropzone } from '../components/Dropzone';
 import { PasteQuickBar } from '../components/PasteQuickBar';
 import { useWorkbench } from '../context/WorkbenchContext';
 import { useLocale } from '../locales/useLocale';
+import { createSampleImageFile } from '../utils/sampleImage';
 
 const TOOL_ICONS = {
   '/exif': ScanEye,
@@ -17,6 +18,20 @@ export const HubView: React.FC = () => {
   const t = useLocale();
   const navigate = useNavigate();
   const { queueFileForRoute, showToast } = useWorkbench();
+  const [loadingSample, setLoadingSample] = useState(false);
+
+  const handleLoadSample = async () => {
+    setLoadingSample(true);
+    try {
+      const sample = await createSampleImageFile();
+      queueFileForRoute(sample, '/exif');
+      navigate('/exif');
+    } catch {
+      showToast(t.common.errorLoadImage, 'error');
+    } finally {
+      setLoadingSample(false);
+    }
+  };
 
   const handleUniversalFiles = (files: File[]) => {
     const first = files[0];
@@ -58,6 +73,11 @@ export const HubView: React.FC = () => {
         sublabel={t.hub.quickDropHint}
         onFiles={handleUniversalFiles}
         compact
+        sampleAction={{
+          label: t.common.trySampleImage,
+          onClick: () => void handleLoadSample(),
+          disabled: loadingSample,
+        }}
       />
 
       {/* Compact 4-item inline tool row */}

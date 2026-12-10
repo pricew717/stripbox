@@ -22,6 +22,8 @@ export interface RiskSummary {
 
 export interface MetadataReport {
   totalTags: number;
+  privacyTagCount: number;
+  iccTagCount: number;
   highRiskCount: number;
   risks: RiskSummary;
   tags: RawMetadataTag[];
@@ -260,9 +262,13 @@ export async function inspectImageMetadata(file: File | Blob): Promise<MetadataR
 
   const lat = gpsResult?.latitude;
   const lon = gpsResult?.longitude;
+  const iccTagCount = tags.filter((t) => t.segment === 'ICC').length;
+  const privacyTagCount = tags.length - iccTagCount;
 
   return {
     totalTags: tags.length,
+    privacyTagCount,
+    iccTagCount,
     highRiskCount: tags.filter((t) => t.isHighRisk).length,
     risks: {
       gps: {
@@ -314,13 +320,17 @@ export async function scrubImageMetadata(
     const verifiedTags = rawVerifiedReport.tags.filter(
       (t) => !STRUCTURAL_CONTAINER_SEGMENTS.has(t.segment) && !STRUCTURAL_PNG_KEYS.has(t.key),
     );
+    const iccTagCount = verifiedTags.filter((t) => t.segment === 'ICC').length;
+    const privacyTagCount = verifiedTags.length - iccTagCount;
     const verifiedReport: MetadataReport = {
       totalTags: verifiedTags.length,
+      privacyTagCount,
+      iccTagCount,
       highRiskCount: verifiedTags.filter((t) => t.isHighRisk).length,
       risks: rawVerifiedReport.risks,
       tags: verifiedTags,
     };
-    const remainingTags = verifiedReport.totalTags;
+    const remainingTags = verifiedReport.privacyTagCount;
 
     return {
       blob,
@@ -330,7 +340,7 @@ export async function scrubImageMetadata(
       height,
       originalSize: file.size,
       scrubbedSize: blob.size,
-      removedCount: Math.max(previousReport.totalTags - remainingTags, 0),
+      removedCount: Math.max(previousReport.privacyTagCount - remainingTags, 0),
       gpsWiped: previousReport.risks.gps.detected,
       remainingTags,
       verifiedReport,

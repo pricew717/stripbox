@@ -94,6 +94,40 @@ export function injectJpegExifSegment(jpegBytes: Uint8Array, app1Segment: Uint8A
   return output;
 }
 
+const PNG_META_CHUNKS = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME']);
+
+/**
+ * Inspects a PNG byte buffer for embedded text/EXIF/timestamp metadata chunks.
+ */
+export function pngHasMetadata(buffer: ArrayBuffer): boolean {
+  const bytes = new Uint8Array(buffer);
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (bytes.length < 8) return true;
+  for (let i = 0; i < 8; i += 1) {
+    if (bytes[i] !== sig[i]) return true;
+  }
+
+  const view = new DataView(buffer);
+  let offset = 8;
+  while (offset + 12 <= bytes.length) {
+    const len = view.getUint32(offset, false);
+    const chunkType = String.fromCharCode(
+      bytes[offset + 4],
+      bytes[offset + 5],
+      bytes[offset + 6],
+      bytes[offset + 7],
+    );
+    if (PNG_META_CHUNKS.has(chunkType)) {
+      return true;
+    }
+    if (chunkType === 'IEND') {
+      return false;
+    }
+    offset += 12 + len;
+  }
+  return false;
+}
+
 /**
  * Maps normalized quality (0.10..1.00) to UPNG color palette size.
  * Returns 0 (lossless 32-bit PNG) at >= 100%, or 16..256 indexed colors for 10%..99%.
@@ -158,7 +192,7 @@ export async function reencodeImage(
       const encoded = UPNG.encode([imageData.data.buffer], targetW, targetH, pngColors);
       blob = new Blob([encoded], { type: 'image/png' });
     } else {
-      blob = await new Promise<Blob>((resolve, reject) => {
+      const canvasBlob = await new Promise<Blob>((resolve, reject) => {
         canvas.toBlob(
           (result) => {
             if (!result) {
@@ -171,6 +205,15 @@ export async function reencodeImage(
           options.mimeType === 'image/png' ? undefined : options.quality ?? 0.85,
         );
       });
+
+      if (options.mimeType === 'image/png') {
+        const imageData = ctx.getImageData(0, 0, targetW, targetH);
+        const encoded = UPNG.encode([imageData.data.buffer], targetW, targetH, 0);
+        const upngBlob = new Blob([encoded], { type: 'image/png' });
+        blob = upngBlob.size < canvasBlob.size ? upngBlob : canvasBlob;
+      } else {
+        blob = canvasBlob;
+      }
     }
 
     if (options.mimeType === 'image/jpeg' && options.preserveExifFrom) {
@@ -192,6 +235,7 @@ export async function reencodeImage(
 
 export interface TargetSizeOptions extends Omit<ReencodeOptions, 'quality'> {
   targetBytes: number;
+  allowAutoResize?: boolean;
 }
 
 export interface TargetSizeResult {
@@ -204,14 +248,14 @@ export interface TargetSizeResult {
 }
 
 /**
- * Binary-searches quality (and falls back to gentle downscaling if needed) so the
- * encoded image fits at or under `targetBytes` completely inside browser memory.
+ * Binary-searches quality (and optionally falls back to downscaling when `allowAutoResize` is true)
+ * so the encoded image fits at or under `targetBytes` completely inside browser memory.
  */
 export async function reencodeToTargetSize(
   img: HTMLImageElement,
   options: TargetSizeOptions,
 ): Promise<TargetSizeResult> {
-  const { targetBytes, ...baseOpts } = options;
+  const { targetBytes, allowAutoResize = false, ...baseOpts } = options;
   const initialQuality = baseOpts.mimeType === 'image/png' ? 1.0 : 0.98;
   const first = await reencodeImage(img, { ...baseOpts, quality: initialQuality });
 
@@ -255,6 +299,30 @@ export async function reencodeToTargetSize(
       metTarget: true,
       downscaled: false,
     };
+  }
+
+  if (smallest.quality > 0.1) {
+    const floorCandidate = await reencodeImage(img, { ...baseOpts, quality: 0.1 });
+    if (floorCandidate.blob.size <= targetBytes) {
+      return {
+        ...floorCandidate,
+        quality: 0.1,
+        metTarget: true,
+        downscaled: false,
+      };
+    }
+    if (floorCandidate.blob.size < smallest.blob.size) {
+      smallest = {
+        ...floorCandidate,
+        quality: 0.1,
+        metTarget: false,
+        downscaled: false,
+      };
+    }
+  }
+
+  if (!allowAutoResize) {
+    return smallest;
   }
 
   // Gentle downscale fallback when lowest quality alone still exceeds targetBytes
