@@ -24,7 +24,7 @@ const WorkbenchShell: React.FC = () => {
   const navigate = useNavigate();
   const { queueFileForRoute, setPastedHubImageFromFile } = useWorkbench();
 
-  // Dynamic document.title and meta description per route
+  // Dynamic document.title, canonical, meta description, and social tags per route
   useEffect(() => {
     const path = location.pathname;
     const routeMeta =
@@ -39,10 +39,39 @@ const WorkbenchShell: React.FC = () => {
               : t.routes.hub;
 
     document.title = routeMeta.title;
-    const desc = document.querySelector('meta[name="description"]');
-    if (desc) {
-      desc.setAttribute('content', routeMeta.description);
+
+    const canonicalUrl =
+      path === '/' ? 'https://stripbox.vercel.app/' : `https://stripbox.vercel.app${path}`;
+
+    const setMetaContent = (selector: string, attrName: 'name' | 'property', attrKey: string, content: string) => {
+      let el = document.querySelector<HTMLMetaElement>(selector);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attrName, attrKey);
+        document.head.appendChild(el);
+      }
+      el.setAttribute('content', content);
+    };
+
+    setMetaContent('meta[name="description"]', 'name', 'description', routeMeta.description);
+    setMetaContent('meta[property="og:url"]', 'property', 'og:url', canonicalUrl);
+    setMetaContent('meta[property="og:title"]', 'property', 'og:title', routeMeta.title);
+    setMetaContent('meta[property="og:description"]', 'property', 'og:description', routeMeta.description);
+    setMetaContent('meta[name="twitter:title"]', 'name', 'twitter:title', routeMeta.title);
+    setMetaContent(
+      'meta[name="twitter:description"]',
+      'name',
+      'twitter:description',
+      routeMeta.description,
+    );
+
+    let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.setAttribute('rel', 'canonical');
+      document.head.appendChild(canonical);
     }
+    canonical.setAttribute('href', canonicalUrl);
   }, [location.pathname, t.routes]);
 
   // Global keyboard shortcuts (1-4)
