@@ -17,14 +17,14 @@ const TOOL_ICONS = {
 export const HubView: React.FC = () => {
   const t = useLocale();
   const navigate = useNavigate();
-  const { queueFileForRoute, showToast } = useWorkbench();
+  const { queueFileForRoute, setActiveImage, showToast } = useWorkbench();
   const [loadingSample, setLoadingSample] = useState(false);
 
   const handleLoadSample = async () => {
     setLoadingSample(true);
     try {
       const sample = await createSampleImageFile();
-      queueFileForRoute(sample, '/exif');
+      setActiveImage(sample);
       navigate('/exif');
     } catch {
       showToast(t.common.errorLoadImage, 'error');
@@ -43,7 +43,7 @@ export const HubView: React.FC = () => {
       return;
     }
     if (first.type.startsWith('image/') || /\.(jpe?g|png|webp|tiff?|avif)$/i.test(first.name)) {
-      queueFileForRoute(first, '/exif');
+      setActiveImage(first);
       navigate('/exif');
       return;
     }

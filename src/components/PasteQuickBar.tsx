@@ -8,14 +8,16 @@ import { formatBytes } from '../utils/format';
 export const PasteQuickBar: React.FC = () => {
   const t = useLocale();
   const navigate = useNavigate();
-  const { pastedHubImage, clearPastedHubImage, queueFileForRoute } = useWorkbench();
+  const { pastedHubImage, clearPastedHubImage, activeImage, setActiveImage } = useWorkbench();
 
   if (!pastedHubImage) return null;
 
   const openIn = (route: TargetToolRoute) => {
     const file = pastedHubImage.file;
     clearPastedHubImage();
-    queueFileForRoute(file, route);
+    if (!activeImage || activeImage.file !== file) {
+      setActiveImage(file);
+    }
     navigate(route);
   };
 

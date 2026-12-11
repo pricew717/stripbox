@@ -39,7 +39,7 @@ const MAX_TARGET_KB = 20000;
 
 export const CompressTool: React.FC = () => {
   const t = useLocale();
-  const { consumePendingFile, showToast } = useWorkbench();
+  const { activeImage, setActiveImage, clearActiveImage, showToast } = useWorkbench();
 
   const avifSupported = useMemo(() => detectAvifEncodeSupport(), []);
 
@@ -80,6 +80,7 @@ export const CompressTool: React.FC = () => {
   const compareRef = useRef<HTMLDivElement | null>(null);
   const draggingSplitRef = useRef<boolean>(false);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const lastLoadedImageIdRef = useRef<number | null>(null);
 
   const resizeId = useId();
   const maxWId = useId();
@@ -120,17 +121,19 @@ export const CompressTool: React.FC = () => {
         setKeptOriginal(false);
         resetCopied();
       } catch {
+        lastLoadedImageIdRef.current = null;
+        clearActiveImage();
         showToast(t.common.errorLoadImage, 'error');
       }
     },
-    [resetCopied, showToast, t.common.errorLoadImage],
+    [clearActiveImage, resetCopied, showToast, t.common.errorLoadImage],
   );
 
   const handleLoadSample = async () => {
     setLoadingSample(true);
     try {
       const sample = await createSampleImageFile();
-      await loadFile(sample);
+      setActiveImage(sample);
     } catch {
       showToast(t.common.errorLoadImage, 'error');
     } finally {
@@ -166,9 +169,11 @@ export const CompressTool: React.FC = () => {
   };
 
   useEffect(() => {
-    const queued = consumePendingFile('/compress');
-    if (queued) void loadFile(queued);
-  }, [consumePendingFile, loadFile]);
+    if (!activeImage) return;
+    if (lastLoadedImageIdRef.current === activeImage.id) return;
+    lastLoadedImageIdRef.current = activeImage.id;
+    void loadFile(activeImage.file);
+  }, [activeImage, loadFile]);
 
   useEffect(() => {
     if (!loadedImg) return;
@@ -286,6 +291,8 @@ export const CompressTool: React.FC = () => {
   };
 
   const handleClear = () => {
+    lastLoadedImageIdRef.current = null;
+    clearActiveImage();
     setOrigUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
@@ -354,7 +361,7 @@ export const CompressTool: React.FC = () => {
               className="visually-hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) void loadFile(f);
+                if (f) setActiveImage(f);
                 e.target.value = '';
               }}
             />
@@ -385,7 +392,7 @@ export const CompressTool: React.FC = () => {
             label={t.common.dropImage}
             sublabel={t.common.supportedImages}
             onFiles={(files) => {
-              if (files[0]) void loadFile(files[0]);
+              if (files[0]) setActiveImage(files[0]);
             }}
             sampleAction={{
               label: t.common.trySampleImage,

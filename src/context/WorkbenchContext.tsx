@@ -1,7 +1,12 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 
 export type TargetToolRoute = '/exif' | '/redact' | '/compress' | '/pdf';
+
+export interface ActiveImagePayload {
+  file: File;
+  id: number;
+}
 
 export interface PendingFilePayload {
   file: File;
@@ -27,6 +32,9 @@ interface WorkbenchContextValue {
   pastedHubImage: PastedHubImage | null;
   setPastedHubImageFromFile: (file: File) => void;
   clearPastedHubImage: () => void;
+  activeImage: ActiveImagePayload | null;
+  setActiveImage: (file: File | null) => void;
+  clearActiveImage: () => void;
   offlineReady: boolean;
   isOnline: boolean;
   toast: ToastMessage | null;
@@ -37,8 +45,10 @@ interface WorkbenchContextValue {
 const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
 
 export const WorkbenchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const nextImageIdRef = useRef<number>(1);
   const [pendingFile, setPendingFile] = useState<PendingFilePayload | null>(null);
   const [pastedHubImage, setPastedHubImage] = useState<PastedHubImage | null>(null);
+  const [activeImage, setActiveImageState] = useState<ActiveImagePayload | null>(null);
   const [offlineReady, setOfflineReady] = useState<boolean>(
     () => typeof navigator !== 'undefined' && Boolean(navigator.serviceWorker?.controller),
   );
@@ -120,6 +130,19 @@ export const WorkbenchProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   }, []);
 
+  const setActiveImage = useCallback((file: File | null) => {
+    if (!file) {
+      setActiveImageState(null);
+      return;
+    }
+    const id = nextImageIdRef.current++;
+    setActiveImageState({ file, id });
+  }, []);
+
+  const clearActiveImage = useCallback(() => {
+    setActiveImageState(null);
+  }, []);
+
   const showToast = useCallback((message: string, tone: 'success' | 'info' | 'error' = 'info') => {
     setToast({ id: Date.now(), message, tone });
   }, []);
@@ -135,6 +158,9 @@ export const WorkbenchProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         pastedHubImage,
         setPastedHubImageFromFile,
         clearPastedHubImage,
+        activeImage,
+        setActiveImage,
+        clearActiveImage,
         offlineReady,
         isOnline,
         toast,

@@ -145,6 +145,8 @@ export const en = {
   },
   redact: {
     heading: 'Visual Redaction',
+    pixelOverwriteNote:
+      'Redactions permanently overwrite the underlying pixels on export so hidden text cannot be undone or peeled back.',
     modeLabel: 'Brush Mode',
     modes: {
       solid: 'Solid Black',

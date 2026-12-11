@@ -35,7 +35,7 @@ import { useCopyFeedback } from '../utils/useCopyFeedback';
 
 export const ExifTool: React.FC = () => {
   const t = useLocale();
-  const { consumePendingFile, showToast } = useWorkbench();
+  const { activeImage, setActiveImage, clearActiveImage, showToast } = useWorkbench();
 
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -49,6 +49,7 @@ export const ExifTool: React.FC = () => {
   const { copied, triggerCopied, resetCopied } = useCopyFeedback();
 
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const lastLoadedImageIdRef = useRef<number | null>(null);
 
   const revokePreview = useCallback((url: string | null) => {
     if (url) URL.revokeObjectURL(url);
@@ -81,20 +82,22 @@ export const ExifTool: React.FC = () => {
         setDimensions({ width: loaded.width, height: loaded.height });
         setReport(meta);
       } catch {
+        lastLoadedImageIdRef.current = null;
+        clearActiveImage();
         showToast(t.common.errorLoadImage, 'error');
       } finally {
         setBusy(false);
       }
     },
-    [revokePreview, resetCopied, showToast, t.common.errorLoadImage],
+    [clearActiveImage, revokePreview, resetCopied, showToast, t.common.errorLoadImage],
   );
 
   useEffect(() => {
-    const queued = consumePendingFile('/exif');
-    if (queued) {
-      void loadFile(queued);
-    }
-  }, [consumePendingFile, loadFile]);
+    if (!activeImage) return;
+    if (lastLoadedImageIdRef.current === activeImage.id) return;
+    lastLoadedImageIdRef.current = activeImage.id;
+    void loadFile(activeImage.file);
+  }, [activeImage, loadFile]);
 
   const handleScrub = async () => {
     if (!sourceFile || !report) return;
@@ -111,6 +114,8 @@ export const ExifTool: React.FC = () => {
   };
 
   const handleClear = () => {
+    lastLoadedImageIdRef.current = null;
+    clearActiveImage();
     setPreviewUrl((prev) => {
       revokePreview(prev);
       return null;
@@ -188,9 +193,10 @@ export const ExifTool: React.FC = () => {
     setBusy(true);
     try {
       const sample = await createSampleImageFile();
-      await loadFile(sample);
+      setActiveImage(sample);
     } catch {
       showToast(t.common.errorLoadImage, 'error');
+    } finally {
       setBusy(false);
     }
   };
@@ -214,7 +220,7 @@ export const ExifTool: React.FC = () => {
               className="visually-hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) void loadFile(f);
+                if (f) setActiveImage(f);
                 e.target.value = '';
               }}
             />
@@ -245,7 +251,7 @@ export const ExifTool: React.FC = () => {
             label={t.common.dropImage}
             sublabel={t.common.supportedImages}
             onFiles={(files) => {
-              if (files[0]) void loadFile(files[0]);
+              if (files[0]) setActiveImage(files[0]);
             }}
             sampleAction={{
               label: t.common.trySampleImage,

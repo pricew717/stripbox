@@ -34,7 +34,7 @@ import {
 
 export const RedactTool: React.FC = () => {
   const t = useLocale();
-  const { consumePendingFile, showToast } = useWorkbench();
+  const { activeImage, setActiveImage, clearActiveImage, showToast } = useWorkbench();
 
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(null);
@@ -56,6 +56,7 @@ export const RedactTool: React.FC = () => {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const lastLoadedImageIdRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
@@ -80,18 +81,22 @@ export const RedactTool: React.FC = () => {
         setDraftRegion(null);
         resetCopied();
       } catch {
+        lastLoadedImageIdRef.current = null;
+        clearActiveImage();
         showToast(t.common.errorLoadImage, 'error');
       } finally {
         setBusy(false);
       }
     },
-    [resetCopied, showToast, t.common.errorLoadImage],
+    [clearActiveImage, resetCopied, showToast, t.common.errorLoadImage],
   );
 
   useEffect(() => {
-    const queued = consumePendingFile('/redact');
-    if (queued) void loadFile(queued);
-  }, [consumePendingFile, loadFile]);
+    if (!activeImage) return;
+    if (lastLoadedImageIdRef.current === activeImage.id) return;
+    lastLoadedImageIdRef.current = activeImage.id;
+    void loadFile(activeImage.file);
+  }, [activeImage, loadFile]);
 
   const drawCanvas = useCallback(() => {
     const canvas = canvasRef.current;
@@ -261,6 +266,8 @@ export const RedactTool: React.FC = () => {
   };
 
   const handleClearImage = () => {
+    lastLoadedImageIdRef.current = null;
+    clearActiveImage();
     setObjectUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
       return null;
@@ -278,9 +285,10 @@ export const RedactTool: React.FC = () => {
     setBusy(true);
     try {
       const sample = await createSampleImageFile();
-      await loadFile(sample);
+      setActiveImage(sample);
     } catch {
       showToast(t.common.errorLoadImage, 'error');
+    } finally {
       setBusy(false);
     }
   };
@@ -288,13 +296,16 @@ export const RedactTool: React.FC = () => {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6 md:py-8">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-4">
-        <h1
-          id="main-heading"
-          tabIndex={-1}
-          className="font-sans text-2xl font-semibold tracking-tight text-ink"
-        >
-          {t.redact.heading}
-        </h1>
+        <div>
+          <h1
+            id="main-heading"
+            tabIndex={-1}
+            className="font-sans text-2xl font-semibold tracking-tight text-ink"
+          >
+            {t.redact.heading}
+          </h1>
+          <p className="mt-1 font-sans text-sm text-ink-muted">{t.redact.pixelOverwriteNote}</p>
+        </div>
         {sourceFile && (
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -304,7 +315,7 @@ export const RedactTool: React.FC = () => {
               className="visually-hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) void loadFile(f);
+                if (f) setActiveImage(f);
                 e.target.value = '';
               }}
             />
@@ -335,7 +346,7 @@ export const RedactTool: React.FC = () => {
             label={t.common.dropImage}
             sublabel={t.common.supportedImages}
             onFiles={(files) => {
-              if (files[0]) void loadFile(files[0]);
+              if (files[0]) setActiveImage(files[0]);
             }}
             sampleAction={{
               label: t.common.trySampleImage,

@@ -22,7 +22,7 @@ const WorkbenchShell: React.FC = () => {
   const t = useLocale();
   const location = useLocation();
   const navigate = useNavigate();
-  const { queueFileForRoute, setPastedHubImageFromFile } = useWorkbench();
+  const { setActiveImage, setPastedHubImageFromFile } = useWorkbench();
 
   // Dynamic document.title, canonical, meta description, and social tags per route
   useEffect(() => {
@@ -111,9 +111,8 @@ const WorkbenchShell: React.FC = () => {
           const file = new File([blob], `clipboard-image.${ext}`, { type: item.type });
 
           const current = location.pathname;
-          if (current === '/exif' || current === '/redact' || current === '/compress') {
-            queueFileForRoute(file, current);
-          } else {
+          setActiveImage(file);
+          if (current !== '/exif' && current !== '/redact' && current !== '/compress') {
             setPastedHubImageFromFile(file);
             if (current !== '/') {
               navigate('/');
@@ -125,7 +124,7 @@ const WorkbenchShell: React.FC = () => {
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [location.pathname, navigate, queueFileForRoute, setPastedHubImageFromFile]);
+  }, [location.pathname, navigate, setActiveImage, setPastedHubImageFromFile]);
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
