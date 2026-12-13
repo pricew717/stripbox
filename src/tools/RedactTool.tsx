@@ -46,8 +46,11 @@ export const RedactTool: React.FC = () => {
   const [exportFormat, setExportFormat] = useState<'image/png' | 'image/jpeg'>('image/png');
   const [outputName, setOutputName] = useState('');
 
-  const [regions, setRegions] = useState<RedactionRegion[]>([]);
-  const [redoStack, setRedoStack] = useState<RedactionRegion[]>([]);
+  const [history, setHistory] = useState<{
+    regions: RedactionRegion[];
+    redoStack: RedactionRegion[];
+  }>({ regions: [], redoStack: [] });
+  const { regions, redoStack } = history;
   const [draftRegion, setDraftRegion] = useState<RedactionRegion | null>(null);
   const [busy, setBusy] = useState(false);
   const { copied, triggerCopied, resetCopied } = useCopyFeedback();
@@ -56,6 +59,7 @@ export const RedactTool: React.FC = () => {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const draftRegionRef = useRef<RedactionRegion | null>(null);
   const lastLoadedImageIdRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -76,8 +80,9 @@ export const RedactTool: React.FC = () => {
         setSourceFile(file);
         setOutputName(getDefaultOutputBaseName(file.name, 'redacted'));
         setLoadedImg(loaded.img);
-        setRegions([]);
-        setRedoStack([]);
+        setHistory({ regions: [], redoStack: [] });
+        dragStartRef.current = null;
+        draftRegionRef.current = null;
         setDraftRegion(null);
         resetCopied();
       } catch {
@@ -130,20 +135,24 @@ export const RedactTool: React.FC = () => {
   }, [drawCanvas]);
 
   const handleUndo = useCallback(() => {
-    setRegions((prev) => {
-      if (prev.length === 0) return prev;
-      const last = prev[prev.length - 1];
-      setRedoStack((r) => [...r, last]);
-      return prev.slice(0, -1);
+    setHistory((prev) => {
+      if (prev.regions.length === 0) return prev;
+      const last = prev.regions[prev.regions.length - 1];
+      return {
+        regions: prev.regions.slice(0, -1),
+        redoStack: [...prev.redoStack, last],
+      };
     });
   }, []);
 
   const handleRedo = useCallback(() => {
-    setRedoStack((prev) => {
-      if (prev.length === 0) return prev;
-      const next = prev[prev.length - 1];
-      setRegions((r) => [...r, next]);
-      return prev.slice(0, -1);
+    setHistory((prev) => {
+      if (prev.redoStack.length === 0) return prev;
+      const next = prev.redoStack[prev.redoStack.length - 1];
+      return {
+        regions: [...prev.regions, next],
+        redoStack: prev.redoStack.slice(0, -1),
+      };
     });
   }, []);
 
@@ -185,7 +194,7 @@ export const RedactTool: React.FC = () => {
     if (!pt) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     dragStartRef.current = pt;
-    setDraftRegion({
+    const nextDraft: RedactionRegion = {
       id: 'draft',
       mode,
       x: pt.x,
@@ -193,7 +202,9 @@ export const RedactTool: React.FC = () => {
       width: 0,
       height: 0,
       intensity: currentIntensity,
-    });
+    };
+    draftRegionRef.current = nextDraft;
+    setDraftRegion(nextDraft);
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -201,7 +212,7 @@ export const RedactTool: React.FC = () => {
     const pt = clientToImageCoords(e.clientX, e.clientY);
     if (!pt) return;
     const start = dragStartRef.current;
-    setDraftRegion({
+    const nextDraft: RedactionRegion = {
       id: 'draft',
       mode,
       x: Math.min(start.x, pt.x),
@@ -209,7 +220,9 @@ export const RedactTool: React.FC = () => {
       width: Math.abs(pt.x - start.x),
       height: Math.abs(pt.y - start.y),
       intensity: currentIntensity,
-    });
+    };
+    draftRegionRef.current = nextDraft;
+    setDraftRegion(nextDraft);
   };
 
   const commitDraft = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -218,17 +231,20 @@ export const RedactTool: React.FC = () => {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     dragStartRef.current = null;
-    setDraftRegion((draft) => {
-      if (draft && draft.width >= 4 && draft.height >= 4) {
-        const committed: RedactionRegion = {
-          ...draft,
-          id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        };
-        setRegions((prev) => [...prev, committed]);
-        setRedoStack([]);
-      }
-      return null;
-    });
+    const draft = draftRegionRef.current;
+    draftRegionRef.current = null;
+    setDraftRegion(null);
+
+    if (draft && draft.width >= 4 && draft.height >= 4) {
+      const committed: RedactionRegion = {
+        ...draft,
+        id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      };
+      setHistory((prev) => ({
+        regions: [...prev.regions, committed],
+        redoStack: [],
+      }));
+    }
   };
 
   const handleDownload = async () => {
@@ -275,8 +291,9 @@ export const RedactTool: React.FC = () => {
     setSourceFile(null);
     setOutputName('');
     setLoadedImg(null);
-    setRegions([]);
-    setRedoStack([]);
+    setHistory({ regions: [], redoStack: [] });
+    dragStartRef.current = null;
+    draftRegionRef.current = null;
     setDraftRegion(null);
     resetCopied();
   };
@@ -381,10 +398,7 @@ export const RedactTool: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setRegions([]);
-                    setRedoStack([]);
-                  }}
+                  onClick={() => setHistory({ regions: [], redoStack: [] })}
                   disabled={regions.length === 0}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1 font-sans text-xs font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink disabled:opacity-40"
                 >
@@ -486,8 +500,10 @@ export const RedactTool: React.FC = () => {
                           type="button"
                           aria-label={`${t.redact.removeRegion} ${idx + 1}`}
                           onClick={() => {
-                            setRegions((prev) => prev.filter((item) => item.id !== reg.id));
-                            setRedoStack([]);
+                            setHistory((prev) => ({
+                              regions: prev.regions.filter((item) => item.id !== reg.id),
+                              redoStack: [],
+                            }));
                           }}
                           className="rounded p-0.5 text-ink-muted transition-colors hover:text-alert"
                         >

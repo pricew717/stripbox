@@ -129,7 +129,7 @@ const WorkbenchShell: React.FC = () => {
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
       <TopBar />
-      <main id="main-content" className="flex-1">
+      <main id="main-content" className="flex-1 scroll-mt-24">
         <Routes>
           <Route path="/" element={<HubView />} />
           <Route path="/exif" element={<ExifTool />} />

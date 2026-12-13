@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Check,
@@ -81,6 +82,9 @@ export const ExifTool: React.FC = () => {
         setOutputName(getDefaultOutputBaseName(file.name, 'clean'));
         setDimensions({ width: loaded.width, height: loaded.height });
         setReport(meta);
+        if (typeof window !== 'undefined' && window.scrollY > 0) {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
       } catch {
         lastLoadedImageIdRef.current = null;
         clearActiveImage();
@@ -207,7 +211,7 @@ export const ExifTool: React.FC = () => {
         <h1
           id="main-heading"
           tabIndex={-1}
-          className="font-sans text-2xl font-semibold tracking-tight text-ink"
+          className="scroll-mt-24 font-sans text-2xl font-semibold tracking-tight text-ink"
         >
           {t.exif.heading}
         </h1>
@@ -324,6 +328,34 @@ export const ExifTool: React.FC = () => {
                     </span>
                   </div>
 
+                  {report && (
+                    <div className="flex flex-col gap-1 border-t border-clean-border/60 pt-2 font-sans text-xs text-ink-muted">
+                      <p>
+                        <span className="font-mono font-medium text-clean">
+                          {report.privacyTagCount} {t.exif.sensitiveTagsSuffix}
+                        </span>
+                        {report.iccTagCount > 0 && (
+                          <span>
+                            {' '}
+                            ·{' '}
+                            <span className="font-mono text-ink">
+                              {report.iccTagCount} {t.exif.harmlessIccSuffix}
+                            </span>
+                          </span>
+                        )}
+                      </p>
+                      <p>
+                        {t.exif.reencodeSizeNote}{' '}
+                        <Link
+                          to="/compress"
+                          className="font-medium text-ink underline decoration-hairline-strong underline-offset-4 transition-colors hover:text-ink-muted"
+                        >
+                          {t.exif.shrinkInCompress}
+                        </Link>
+                      </p>
+                    </div>
+                  )}
+
                   {(() => {
                     const scrubExt =
                       scrubResult.mimeType === 'image/jpeg'
@@ -379,7 +411,7 @@ export const ExifTool: React.FC = () => {
             </div>
 
             {/* Right Sidebar: Privacy Risk Report + Scrub Action */}
-            <aside className="flex flex-col justify-between gap-4 rounded-xl border border-hairline bg-surface p-5">
+            <aside className="scroll-mt-24 flex flex-col justify-between gap-4 rounded-xl border border-hairline bg-surface p-5">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline pb-3">
                   <h2 className="font-sans text-sm font-semibold text-ink">
@@ -485,13 +517,23 @@ export const ExifTool: React.FC = () => {
           {/* Raw Metadata Monospace Table */}
           <section className="flex flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="raw-exif-heading" className="font-sans text-xs font-semibold text-ink">
+              <h2
+                id="raw-exif-heading"
+                className="scroll-mt-24 font-sans text-xs font-semibold text-ink"
+              >
                 {t.exif.tableTitle}{' '}
                 <span className="font-mono text-ink-muted">({filteredTags.length})</span>
-                {scrubResult && report && report.privacyTagCount === 0 && report.iccTagCount > 0 && (
-                  <span className="ml-2 inline-flex items-center rounded-full border border-clean-border bg-clean-bg px-2 py-0.5 font-sans text-[11px] font-medium text-clean">
-                    {t.exif.safeColorProfileLabel}
-                  </span>
+                {scrubResult && report && report.privacyTagCount === 0 && (
+                  <>
+                    <span className="ml-2 inline-flex items-center rounded-full border border-clean-border bg-clean-bg px-2 py-0.5 font-mono text-[11px] font-medium text-clean">
+                      {report.privacyTagCount} {t.exif.sensitiveTagsSuffix}
+                    </span>
+                    {report.iccTagCount > 0 && (
+                      <span className="ml-1.5 inline-flex items-center rounded-full border border-hairline-strong bg-canvas px-2 py-0.5 font-mono text-[11px] font-medium text-ink-muted">
+                        {report.iccTagCount} {t.exif.harmlessIccSuffix}
+                      </span>
+                    )}
+                  </>
                 )}
               </h2>
               <label className="flex items-center gap-2">

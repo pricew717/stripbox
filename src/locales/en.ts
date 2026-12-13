@@ -123,7 +123,11 @@ export const en = {
     noGpsPresent: '0 GPS tags',
     tagsRemovedSuffix: 'tags removed',
     privacyTagsSuffix: 'privacy tags',
+    sensitiveTagsSuffix: 'sensitive tags',
+    harmlessIccSuffix: 'harmless ICC color-profile tags',
     safeColorProfileLabel: 'Safe color profile (ICC)',
+    reencodeSizeNote: 'High-quality re-encoding can slightly increase file size.',
+    shrinkInCompress: 'Shrink in Compress →',
     iccPostScrubNoticePrefix: '0 privacy tags remaining. The',
     iccPostScrubNoticeSuffix:
       'tags below are a standard Safe color profile (ICC) embedded by your browser for accurate color rendering.',

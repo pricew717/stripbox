@@ -121,10 +121,19 @@ function classifyRisk(key: string): RiskCategory | undefined {
   return undefined;
 }
 
+function formatExifLocalDate(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
 function formatTagValue(val: unknown): string {
   if (val === null || val === undefined) return '';
   if (val instanceof Date) {
-    return Number.isNaN(val.getTime()) ? String(val) : val.toISOString();
+    return Number.isNaN(val.getTime()) ? String(val) : formatExifLocalDate(val);
+  }
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return String(val);
+    return Number.isInteger(val) ? String(val) : String(Number(val.toFixed(6)));
   }
   if (ArrayBuffer.isView(val)) {
     return `[Binary · ${val.byteLength} bytes]`;
@@ -196,7 +205,8 @@ export async function inspectImageMetadata(file: File | Blob): Promise<MetadataR
     const formatted = formatTagValue(rawValue);
     if (!formatted) return;
 
-    const dedupeKey = `${segmentName ?? 'root'}:${key}`;
+    const segment = inferSegment(key, segmentName);
+    const dedupeKey = `${segment}:${key.toLowerCase()}`;
     if (seenKeys.has(dedupeKey)) return;
     seenKeys.add(dedupeKey);
 
@@ -210,7 +220,7 @@ export async function inspectImageMetadata(file: File | Blob): Promise<MetadataR
 
     tags.push({
       key,
-      segment: inferSegment(key, segmentName),
+      segment,
       value: formatted,
       isHighRisk,
       riskCategory,
@@ -242,8 +252,8 @@ export async function inspectImageMetadata(file: File | Blob): Promise<MetadataR
     Number.isFinite(gpsResult.latitude) &&
     Number.isFinite(gpsResult.longitude)
   ) {
-    pushTag('latitude', gpsResult.latitude.toFixed(6), 'GPS');
-    pushTag('longitude', gpsResult.longitude.toFixed(6), 'GPS');
+    pushTag('latitude', Number(gpsResult.latitude.toFixed(6)), 'GPS');
+    pushTag('longitude', Number(gpsResult.longitude.toFixed(6)), 'GPS');
   }
 
   tags.sort((a, b) => {
