@@ -13,6 +13,7 @@ import {
   qualityToPngColors,
   reencodeImage,
   reencodeToTargetSize,
+  validateImageFile,
 } from '../utils/canvas';
 import { createSampleImageFile } from '../utils/sampleImage';
 import {
@@ -36,6 +37,8 @@ const FORMAT_META: { mime: OutputFormat; label: string; ext: string }[] = [
 
 const MIN_TARGET_KB = 10;
 const MAX_TARGET_KB = 20000;
+const MIN_DIM = 16;
+const MAX_DIM = 16000;
 
 export const CompressTool: React.FC = () => {
   const t = useLocale();
@@ -53,7 +56,9 @@ export const CompressTool: React.FC = () => {
   const [quality, setQuality] = useState<number>(80);
   const [resizeEnabled, setResizeEnabled] = useState<boolean>(false);
   const [maxWidth, setMaxWidth] = useState<number>(1920);
+  const [maxWidthInput, setMaxWidthInput] = useState<string>('1920');
   const [maxHeight, setMaxHeight] = useState<number>(1080);
+  const [maxHeightInput, setMaxHeightInput] = useState<string>('1080');
   const [stripExif, setStripExif] = useState<boolean>(true);
   const [targetSizeEnabled, setTargetSizeEnabled] = useState<boolean>(false);
   const [targetKb, setTargetKb] = useState<number>(500);
@@ -81,6 +86,8 @@ export const CompressTool: React.FC = () => {
   const draggingSplitRef = useRef<boolean>(false);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const lastLoadedImageIdRef = useRef<number | null>(null);
+  const sourceFileRef = useRef<File | null>(null);
+  sourceFileRef.current = sourceFile;
 
   const resizeId = useId();
   const maxWId = useId();
@@ -116,17 +123,33 @@ export const CompressTool: React.FC = () => {
         setLoadedImg(loaded.img);
         setOrigDims({ width: loaded.width, height: loaded.height });
         setMaxWidth(loaded.width);
+        setMaxWidthInput(String(loaded.width));
         setMaxHeight(loaded.height);
+        setMaxHeightInput(String(loaded.height));
         setSplitPercent(50);
         setKeptOriginal(false);
         resetCopied();
       } catch {
-        lastLoadedImageIdRef.current = null;
-        clearActiveImage();
+        if (!sourceFileRef.current) {
+          lastLoadedImageIdRef.current = null;
+          clearActiveImage();
+        }
         showToast(t.common.errorLoadImage, 'error');
       }
     },
     [clearActiveImage, resetCopied, showToast, t.common.errorLoadImage],
+  );
+
+  const handleSelectFile = useCallback(
+    async (file: File) => {
+      const valid = await validateImageFile(file);
+      if (!valid) {
+        showToast(t.common.errorLoadImage, 'error');
+        return;
+      }
+      setActiveImage(file);
+    },
+    [setActiveImage, showToast, t.common.errorLoadImage],
   );
 
   const handleLoadSample = async () => {
@@ -168,6 +191,50 @@ export const CompressTool: React.FC = () => {
     setTargetKbInput(String(clamped));
   };
 
+  const commitDim = (
+    raw: string,
+    fallback: number,
+    setNum: React.Dispatch<React.SetStateAction<number>>,
+    setStr: React.Dispatch<React.SetStateAction<string>>,
+  ) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setStr(String(fallback));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setStr(String(fallback));
+      return;
+    }
+    const clamped = Math.max(MIN_DIM, Math.min(MAX_DIM, Math.round(parsed)));
+    setNum(clamped);
+    setStr(String(clamped));
+  };
+
+  const stepDim = (
+    raw: string,
+    fallback: number,
+    delta: number,
+    setNum: React.Dispatch<React.SetStateAction<number>>,
+    setStr: React.Dispatch<React.SetStateAction<string>>,
+  ) => {
+    const parsed = Number(raw);
+    const current = Number.isFinite(parsed) && raw.trim() !== '' ? parsed : fallback;
+    const clamped = Math.max(MIN_DIM, Math.min(MAX_DIM, Math.round(current + delta)));
+    setNum(clamped);
+    setStr(String(clamped));
+  };
+
+  const isSourceJpeg = Boolean(
+    sourceFile &&
+      (sourceFile.type === 'image/jpeg' ||
+        sourceFile.type === 'image/jpg' ||
+        /\.jpe?g$/i.test(sourceFile.name)),
+  );
+  const canPreserveExif = isSourceJpeg && format === 'image/jpeg';
+  const effectiveStripExif = canPreserveExif ? stripExif : true;
+
   useEffect(() => {
     if (!activeImage) return;
     if (lastLoadedImageIdRef.current === activeImage.id) return;
@@ -190,7 +257,7 @@ export const CompressTool: React.FC = () => {
           format === 'image/png' &&
           !resizeEnabled &&
           Boolean(sourceBuffer) &&
-          (!stripExif || !pngHasMetadata(sourceBuffer!));
+          (!effectiveStripExif || !pngHasMetadata(sourceBuffer!));
 
         if (targetSizeEnabled) {
           const clampedKb = Math.max(MIN_TARGET_KB, Math.min(MAX_TARGET_KB, targetKb));
@@ -201,7 +268,7 @@ export const CompressTool: React.FC = () => {
             allowAutoResize,
             maxWidth: resizeEnabled ? maxWidth : undefined,
             maxHeight: resizeEnabled ? maxHeight : undefined,
-            preserveExifFrom: !stripExif ? sourceBuffer : null,
+            preserveExifFrom: !effectiveStripExif ? sourceBuffer : null,
           });
           if (cancelled) return;
           const keepOrig =
@@ -231,7 +298,7 @@ export const CompressTool: React.FC = () => {
             quality: quality / 100,
             maxWidth: resizeEnabled ? maxWidth : undefined,
             maxHeight: resizeEnabled ? maxHeight : undefined,
-            preserveExifFrom: !stripExif ? sourceBuffer : null,
+            preserveExifFrom: !effectiveStripExif ? sourceBuffer : null,
           });
           if (cancelled) return;
           const keepOrig =
@@ -275,7 +342,7 @@ export const CompressTool: React.FC = () => {
     resizeEnabled,
     maxWidth,
     maxHeight,
-    stripExif,
+    effectiveStripExif,
     sourceBuffer,
     showToast,
     t.common.errorLoadImage,
@@ -361,7 +428,7 @@ export const CompressTool: React.FC = () => {
               className="visually-hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) setActiveImage(f);
+                if (f) void handleSelectFile(f);
                 e.target.value = '';
               }}
             />
@@ -392,7 +459,7 @@ export const CompressTool: React.FC = () => {
             label={t.common.dropImage}
             sublabel={t.common.supportedImages}
             onFiles={(files) => {
-              if (files[0]) setActiveImage(files[0]);
+              if (files[0]) void handleSelectFile(files[0]);
             }}
             sampleAction={{
               label: t.common.trySampleImage,
@@ -727,11 +794,32 @@ export const CompressTool: React.FC = () => {
                       </label>
                       <input
                         id={maxWId}
-                        type="number"
-                        min={16}
-                        max={16000}
-                        value={maxWidth}
-                        onChange={(e) => setMaxWidth(Math.max(16, Number(e.target.value) || 16))}
+                        type="text"
+                        inputMode="numeric"
+                        value={maxWidthInput}
+                        onChange={(e) => {
+                          const next = e.target.value.replace(/[^\d]/g, '');
+                          setMaxWidthInput(next);
+                          if (next !== '') {
+                            const parsed = Number(next);
+                            if (Number.isFinite(parsed) && parsed >= MIN_DIM && parsed <= MAX_DIM) {
+                              setMaxWidth(Math.round(parsed));
+                            }
+                          }
+                        }}
+                        onBlur={() => commitDim(maxWidthInput, maxWidth, setMaxWidth, setMaxWidthInput)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            commitDim(maxWidthInput, maxWidth, setMaxWidth, setMaxWidthInput);
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            stepDim(maxWidthInput, maxWidth, 10, setMaxWidth, setMaxWidthInput);
+                          } else if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            stepDim(maxWidthInput, maxWidth, -10, setMaxWidth, setMaxWidthInput);
+                          }
+                        }}
                         className="mt-1 w-full rounded-lg border border-hairline-strong bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink"
                       />
                     </div>
@@ -744,11 +832,34 @@ export const CompressTool: React.FC = () => {
                       </label>
                       <input
                         id={maxHId}
-                        type="number"
-                        min={16}
-                        max={16000}
-                        value={maxHeight}
-                        onChange={(e) => setMaxHeight(Math.max(16, Number(e.target.value) || 16))}
+                        type="text"
+                        inputMode="numeric"
+                        value={maxHeightInput}
+                        onChange={(e) => {
+                          const next = e.target.value.replace(/[^\d]/g, '');
+                          setMaxHeightInput(next);
+                          if (next !== '') {
+                            const parsed = Number(next);
+                            if (Number.isFinite(parsed) && parsed >= MIN_DIM && parsed <= MAX_DIM) {
+                              setMaxHeight(Math.round(parsed));
+                            }
+                          }
+                        }}
+                        onBlur={() =>
+                          commitDim(maxHeightInput, maxHeight, setMaxHeight, setMaxHeightInput)
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            commitDim(maxHeightInput, maxHeight, setMaxHeight, setMaxHeightInput);
+                          } else if (e.key === 'ArrowUp') {
+                            e.preventDefault();
+                            stepDim(maxHeightInput, maxHeight, 10, setMaxHeight, setMaxHeightInput);
+                          } else if (e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            stepDim(maxHeightInput, maxHeight, -10, setMaxHeight, setMaxHeightInput);
+                          }
+                        }}
                         className="mt-1 w-full rounded-lg border border-hairline-strong bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink"
                       />
                     </div>
@@ -767,13 +878,14 @@ export const CompressTool: React.FC = () => {
                   <input
                     id={stripExifId}
                     type="checkbox"
-                    checked={stripExif}
+                    checked={effectiveStripExif}
+                    disabled={!canPreserveExif}
                     onChange={(e) => setStripExif(e.target.checked)}
-                    className="h-4 w-4 accent-action"
+                    className="h-4 w-4 accent-action disabled:cursor-not-allowed disabled:opacity-50"
                   />
                 </div>
                 <p className="mt-1 font-sans text-xs text-ink-muted">
-                  {t.compress.stripExifNote}
+                  {canPreserveExif ? t.compress.stripExifNote : t.compress.stripExifJpegOnlyNote}
                 </p>
               </div>
             </div>

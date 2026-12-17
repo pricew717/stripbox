@@ -1,4 +1,5 @@
 import {
+  PDFArray,
   PDFDict,
   PDFDocument,
   PDFName,
@@ -13,6 +14,13 @@ import { disposeCanvas } from './canvas';
 
 // Configure local bundled worker — zero external CDN requests
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
+export class EncryptedPdfError extends Error {
+  constructor(message = 'Encrypted or password-protected PDFs cannot be rebuilt safely.') {
+    super(message);
+    this.name = 'EncryptedPdfError';
+  }
+}
 
 export interface PdfMetadataInfo {
   title: string;
@@ -91,6 +99,9 @@ export async function loadPdfFile(file: File): Promise<LoadedPdfSource> {
     ignoreEncryption: true,
     updateMetadata: false,
   });
+  if (pdfLibDoc.isEncrypted) {
+    throw new EncryptedPdfError();
+  }
   const rawInfo = pdfLibDoc.context.lookup(pdfLibDoc.context.trailerInfo.Info);
   const xmpSummary = extractXmpSummary(pdfLibDoc);
   const metadata: PdfMetadataInfo =
@@ -202,10 +213,42 @@ export async function exportSanitizedPdf(
         ignoreEncryption: true,
         updateMetadata: false,
       });
+      if (srcDoc.isEncrypted) {
+        throw new EncryptedPdfError();
+      }
       loadedCache.set(item.sourceId, srcDoc);
     }
 
     const [copiedPage] = await mergedDoc.copyPages(srcDoc, [item.pageIndex]);
+    if (stripMetadata) {
+      // Remove page-level XMP Metadata, private app PieceInfo, and annotation author/timestamp fields
+      for (const pageMetaKey of ['Metadata', 'PieceInfo']) {
+        const keyName = PDFName.of(pageMetaKey);
+        const existing = copiedPage.node.get(keyName);
+        copiedPage.node.delete(keyName);
+        if (existing instanceof PDFRef) {
+          mergedDoc.context.delete(existing);
+        }
+      }
+
+      const annotsEntry = copiedPage.node.get(PDFName.of('Annots'));
+      const annotsArray = annotsEntry ? mergedDoc.context.lookup(annotsEntry) : undefined;
+      if (annotsArray instanceof PDFArray) {
+        for (let i = 0; i < annotsArray.size(); i += 1) {
+          const annot = mergedDoc.context.lookup(annotsArray.get(i));
+          if (annot instanceof PDFDict) {
+            for (const annotKey of ['T', 'M', 'CreationDate']) {
+              const keyName = PDFName.of(annotKey);
+              const val = annot.get(keyName);
+              annot.delete(keyName);
+              if (val instanceof PDFRef) {
+                mergedDoc.context.delete(val);
+              }
+            }
+          }
+        }
+      }
+    }
     const currentAngle = copiedPage.getRotation().angle;
     const nextAngle = (currentAngle + item.rotationDelta) % 360;
     copiedPage.setRotation(degrees(nextAngle));
@@ -214,7 +257,11 @@ export async function exportSanitizedPdf(
 
   if (stripMetadata) {
     // Remove XMP Metadata stream from Catalog and remove /Info dict completely (do not call setTitle/etc.)
+    const catalogMeta = mergedDoc.catalog.get(PDFName.of('Metadata'));
     mergedDoc.catalog.delete(PDFName.of('Metadata'));
+    if (catalogMeta instanceof PDFRef) {
+      mergedDoc.context.delete(catalogMeta);
+    }
     const infoRef = mergedDoc.context.trailerInfo.Info;
     if (infoRef) {
       const infoDict = mergedDoc.context.lookup(infoRef);

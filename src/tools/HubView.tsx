@@ -5,6 +5,7 @@ import { Dropzone } from '../components/Dropzone';
 import { PasteQuickBar } from '../components/PasteQuickBar';
 import { useWorkbench } from '../context/WorkbenchContext';
 import { useLocale } from '../locales/useLocale';
+import { validateImageFile } from '../utils/canvas';
 import { createSampleImageFile } from '../utils/sampleImage';
 
 const TOOL_ICONS = {
@@ -33,7 +34,7 @@ export const HubView: React.FC = () => {
     }
   };
 
-  const handleUniversalFiles = (files: File[]) => {
+  const handleUniversalFiles = async (files: File[]) => {
     const first = files[0];
     if (!first) return;
     const isPdf = first.type === 'application/pdf' || first.name.toLowerCase().endsWith('.pdf');
@@ -42,7 +43,12 @@ export const HubView: React.FC = () => {
       navigate('/pdf');
       return;
     }
-    if (first.type.startsWith('image/') || /\.(jpe?g|png|webp|tiff?|avif)$/i.test(first.name)) {
+    if (first.type.startsWith('image/') || /\.(jpe?g|png|webp|avif)$/i.test(first.name)) {
+      const valid = await validateImageFile(first);
+      if (!valid) {
+        showToast(t.common.errorLoadImage, 'error');
+        return;
+      }
       setActiveImage(first);
       navigate('/exif');
       return;
@@ -71,7 +77,7 @@ export const HubView: React.FC = () => {
         accept="image/*,.pdf,application/pdf"
         label={t.common.dropImageOrPdf}
         sublabel={t.hub.quickDropHint}
-        onFiles={handleUniversalFiles}
+        onFiles={(files) => void handleUniversalFiles(files)}
         compact
         sampleAction={{
           label: t.common.trySampleImage,

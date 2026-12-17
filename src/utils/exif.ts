@@ -206,6 +206,9 @@ export async function inspectImageMetadata(file: File | Blob): Promise<MetadataR
     if (!formatted) return;
 
     const segment = inferSegment(key, segmentName);
+    if (STRUCTURAL_CONTAINER_SEGMENTS.has(segment) || STRUCTURAL_PNG_KEYS.has(key)) {
+      return;
+    }
     const dedupeKey = `${segment}:${key.toLowerCase()}`;
     if (seenKeys.has(dedupeKey)) return;
     seenKeys.add(dedupeKey);
@@ -326,20 +329,7 @@ export async function scrubImageMetadata(
       preserveExifFrom: null,
     });
 
-    const rawVerifiedReport = await inspectImageMetadata(blob);
-    const verifiedTags = rawVerifiedReport.tags.filter(
-      (t) => !STRUCTURAL_CONTAINER_SEGMENTS.has(t.segment) && !STRUCTURAL_PNG_KEYS.has(t.key),
-    );
-    const iccTagCount = verifiedTags.filter((t) => t.segment === 'ICC').length;
-    const privacyTagCount = verifiedTags.length - iccTagCount;
-    const verifiedReport: MetadataReport = {
-      totalTags: verifiedTags.length,
-      privacyTagCount,
-      iccTagCount,
-      highRiskCount: verifiedTags.filter((t) => t.isHighRisk).length,
-      risks: rawVerifiedReport.risks,
-      tags: verifiedTags,
-    };
+    const verifiedReport = await inspectImageMetadata(blob);
     const remainingTags = verifiedReport.privacyTagCount;
 
     return {

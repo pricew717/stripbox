@@ -23,6 +23,7 @@ import {
   sanitizeFinalFilename,
 } from '../utils/format';
 import {
+  EncryptedPdfError,
   exportSanitizedPdf,
   loadPdfFile,
   type LoadedPdfSource,
@@ -59,11 +60,14 @@ export const PdfTool: React.FC = () => {
   const pagesRef = useRef<PdfPageItem[]>([]);
   pagesRef.current = pages;
   const userEditedNameRef = useRef<boolean>(false);
+  const mountedRef = useRef<boolean>(true);
 
   const stripId = useId();
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       for (const p of pagesRef.current) {
         URL.revokeObjectURL(p.thumbnailUrl);
       }
@@ -93,31 +97,65 @@ export const PdfTool: React.FC = () => {
       }
 
       setBusy(true);
-      setMetadataWipedInPreview(false);
-      setRevealValues(false);
+      const loadedList: LoadedPdfSource[] = [];
+      let encryptedFailure = false;
+      let genericFailure = false;
+
       try {
-        const loadedList: LoadedPdfSource[] = [];
         for (const f of pdfs) {
-          const loaded = await loadPdfFile(f);
-          loadedList.push(loaded);
+          try {
+            const loaded = await loadPdfFile(f);
+            if (!mountedRef.current) {
+              for (const p of loaded.pages) {
+                URL.revokeObjectURL(p.thumbnailUrl);
+              }
+              continue;
+            }
+            loadedList.push(loaded);
+          } catch (err) {
+            if (err instanceof EncryptedPdfError) {
+              encryptedFailure = true;
+            } else {
+              genericFailure = true;
+            }
+          }
         }
 
-        setSources((prev) => {
-          const next = new Map(prev);
+        if (!mountedRef.current) {
           for (const item of loadedList) {
-            next.set(item.sourceId, item);
+            for (const p of item.pages) {
+              URL.revokeObjectURL(p.thumbnailUrl);
+            }
           }
-          return next;
-        });
+          return;
+        }
 
-        setPages((prev) => [...prev, ...loadedList.flatMap((item) => item.pages)]);
-      } catch {
-        showToast(t.common.errorLoadPdf, 'error');
+        if (loadedList.length > 0) {
+          setMetadataWipedInPreview(false);
+          setRevealValues(false);
+          setSources((prev) => {
+            const next = new Map(prev);
+            for (const item of loadedList) {
+              next.set(item.sourceId, item);
+            }
+            return next;
+          });
+
+          setPages((prev) => [...prev, ...loadedList.flatMap((item) => item.pages)]);
+        }
+
+        if (encryptedFailure) {
+          showToast(t.common.errorEncryptedPdf, 'error');
+        } else if (genericFailure) {
+          showToast(t.common.errorLoadPdf, 'error');
+        }
       } finally {
-        setBusy(false);
+        if (mountedRef.current) {
+          setBusy(false);
+        }
       }
     },
-    [showToast, t.common.errorLoadPdf, t.common.errorUnsupportedFile],
+    [showToast, t.common.errorEncryptedPdf, t.common.errorLoadPdf, t.common.errorUnsupportedFile],
   );
 
   useEffect(() => {
@@ -147,11 +185,32 @@ export const PdfTool: React.FC = () => {
   };
 
   const deletePage = (index: number) => {
-    setPages((prev) => {
-      const target = prev[index];
-      if (target) URL.revokeObjectURL(target.thumbnailUrl);
-      return prev.filter((_, idx) => idx !== index);
+    const current = pagesRef.current;
+    const target = current[index];
+    if (!target) return;
+    URL.revokeObjectURL(target.thumbnailUrl);
+    const nextPages = current.filter((_, idx) => idx !== index);
+    setPages(nextPages);
+
+    const activeSourceIds = new Set(nextPages.map((p) => p.sourceId));
+    setSources((prev) => {
+      let changed = false;
+      const next = new Map(prev);
+      for (const sourceId of prev.keys()) {
+        if (!activeSourceIds.has(sourceId)) {
+          next.delete(sourceId);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
     });
+
+    if (nextPages.length === 0) {
+      setMetadataWipedInPreview(false);
+      setRevealValues(false);
+      userEditedNameRef.current = false;
+      setOutputName('');
+    }
   };
 
   const handleClearAll = () => {
@@ -206,8 +265,11 @@ export const PdfTool: React.FC = () => {
         setMetadataWipedInPreview(true);
       }
       showToast(t.pdf.exportedMessage, 'success');
-    } catch {
-      showToast(t.common.errorLoadPdf, 'error');
+    } catch (err) {
+      showToast(
+        err instanceof EncryptedPdfError ? t.common.errorEncryptedPdf : t.common.errorLoadPdf,
+        'error',
+      );
     } finally {
       setBusy(false);
     }
@@ -481,7 +543,13 @@ export const PdfTool: React.FC = () => {
                     id={stripId}
                     type="checkbox"
                     checked={stripMetadata}
-                    onChange={(e) => setStripMetadata(e.target.checked)}
+                    onChange={(e) => {
+                      const nextChecked = e.target.checked;
+                      setStripMetadata(nextChecked);
+                      if (!nextChecked) {
+                        setMetadataWipedInPreview(false);
+                      }
+                    }}
                     className="h-4 w-4 accent-action"
                   />
                 </div>

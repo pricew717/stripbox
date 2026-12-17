@@ -141,6 +141,10 @@ export const WorkbenchProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const clearActiveImage = useCallback(() => {
     setActiveImageState(null);
+    setPastedHubImage((prev) => {
+      if (prev) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
   }, []);
 
   const showToast = useCallback((message: string, tone: 'success' | 'info' | 'error' = 'info') => {

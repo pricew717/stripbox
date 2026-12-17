@@ -101,7 +101,7 @@ export const TopBar: React.FC = () => {
                 to={item.to}
                 className={({ isActive }) =>
                   [
-                    'flex items-center justify-center gap-1.5 rounded-[10px] px-3.5 py-2 font-sans text-sm md:text-[14.5px] transition-colors',
+                    'flex items-center justify-center gap-1.5 rounded-[10px] px-1.5 py-2 font-sans text-xs transition-colors sm:px-3.5 sm:text-sm md:text-[14.5px]',
                     isActive
                       ? 'bg-surface-raised font-medium text-ink'
                       : 'font-normal text-ink-muted hover:bg-surface-raised/60 hover:text-ink',

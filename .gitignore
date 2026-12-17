@@ -37,5 +37,9 @@ desktop.ini
 *.swp
 *.swo
 
+# Local session handoff
+HANDOFF.md
+MARKETING_HANDOFF.md
+
 .vercel
 .env*

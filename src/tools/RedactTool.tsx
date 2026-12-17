@@ -15,7 +15,7 @@ import { RangeSlider } from '../components/RangeSlider';
 import { ToolGuide } from '../components/ToolGuide';
 import { useWorkbench } from '../context/WorkbenchContext';
 import { useLocale } from '../locales/useLocale';
-import { loadImageFromFile } from '../utils/canvas';
+import { loadImageFromFile, validateImageFile } from '../utils/canvas';
 import { createSampleImageFile } from '../utils/sampleImage';
 import { useCopyFeedback } from '../utils/useCopyFeedback';
 import {
@@ -58,9 +58,12 @@ export const RedactTool: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const draftRegionRef = useRef<RedactionRegion | null>(null);
   const lastLoadedImageIdRef = useRef<number | null>(null);
+  const sourceFileRef = useRef<File | null>(null);
+  sourceFileRef.current = sourceFile;
 
   useEffect(() => {
     return () => {
@@ -81,13 +84,16 @@ export const RedactTool: React.FC = () => {
         setOutputName(getDefaultOutputBaseName(file.name, 'redacted'));
         setLoadedImg(loaded.img);
         setHistory({ regions: [], redoStack: [] });
+        activePointerIdRef.current = null;
         dragStartRef.current = null;
         draftRegionRef.current = null;
         setDraftRegion(null);
         resetCopied();
       } catch {
-        lastLoadedImageIdRef.current = null;
-        clearActiveImage();
+        if (!sourceFileRef.current) {
+          lastLoadedImageIdRef.current = null;
+          clearActiveImage();
+        }
         showToast(t.common.errorLoadImage, 'error');
       } finally {
         setBusy(false);
@@ -103,13 +109,25 @@ export const RedactTool: React.FC = () => {
     void loadFile(activeImage.file);
   }, [activeImage, loadFile]);
 
+  const handleSelectFile = useCallback(
+    async (file: File) => {
+      const valid = await validateImageFile(file);
+      if (!valid) {
+        showToast(t.common.errorLoadImage, 'error');
+        return;
+      }
+      setActiveImage(file);
+    },
+    [setActiveImage, showToast, t.common.errorLoadImage],
+  );
+
   const drawCanvas = useCallback(() => {
     const canvas = canvasRef.current;
     const stage = stageRef.current;
     if (!canvas || !stage || !loadedImg) return;
 
-    const maxW = Math.max(260, stage.clientWidth - 24);
-    const maxH = Math.max(220, Math.floor(window.innerHeight * 0.62) - 24);
+    const maxW = Math.max(1, stage.clientWidth - 32);
+    const maxH = Math.max(1, Math.floor(window.innerHeight * 0.62) - 32);
     const ratio = Math.min(maxW / loadedImg.naturalWidth, maxH / loadedImg.naturalHeight, 1);
 
     const cssW = Math.max(1, Math.round(loadedImg.naturalWidth * ratio));
@@ -131,7 +149,16 @@ export const RedactTool: React.FC = () => {
     drawCanvas();
     const handleResize = () => drawCanvas();
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    const stage = stageRef.current;
+    let observer: ResizeObserver | null = null;
+    if (stage && typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => drawCanvas());
+      observer.observe(stage);
+    }
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      observer?.disconnect();
+    };
   }, [drawCanvas]);
 
   const handleUndo = useCallback(() => {
@@ -159,6 +186,16 @@ export const RedactTool: React.FC = () => {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!loadedImg) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
@@ -190,8 +227,10 @@ export const RedactTool: React.FC = () => {
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (activePointerIdRef.current !== null) return;
     const pt = clientToImageCoords(e.clientX, e.clientY);
     if (!pt) return;
+    activePointerIdRef.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
     dragStartRef.current = pt;
     const nextDraft: RedactionRegion = {
@@ -208,7 +247,7 @@ export const RedactTool: React.FC = () => {
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!dragStartRef.current) return;
+    if (activePointerIdRef.current !== e.pointerId || !dragStartRef.current) return;
     const pt = clientToImageCoords(e.clientX, e.clientY);
     if (!pt) return;
     const start = dragStartRef.current;
@@ -225,25 +264,42 @@ export const RedactTool: React.FC = () => {
     setDraftRegion(nextDraft);
   };
 
-  const commitDraft = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!dragStartRef.current) return;
+  const cancelDraft = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointerIdRef.current !== e.pointerId) return;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    activePointerIdRef.current = null;
+    dragStartRef.current = null;
+    draftRegionRef.current = null;
+    setDraftRegion(null);
+  };
+
+  const commitDraft = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (activePointerIdRef.current !== e.pointerId || !dragStartRef.current) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    activePointerIdRef.current = null;
     dragStartRef.current = null;
     const draft = draftRegionRef.current;
     draftRegionRef.current = null;
     setDraftRegion(null);
 
-    if (draft && draft.width >= 4 && draft.height >= 4) {
-      const committed: RedactionRegion = {
-        ...draft,
-        id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      };
-      setHistory((prev) => ({
-        regions: [...prev.regions, committed],
-        redoStack: [],
-      }));
+    if (draft && loadedImg) {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const cssW = rect.width > 0 ? (draft.width / loadedImg.naturalWidth) * rect.width : 0;
+      const cssH = rect.height > 0 ? (draft.height / loadedImg.naturalHeight) * rect.height : 0;
+      if (cssW >= 4 && cssH >= 4 && draft.width >= 1 && draft.height >= 1) {
+        const committed: RedactionRegion = {
+          ...draft,
+          id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        };
+        setHistory((prev) => ({
+          regions: [...prev.regions, committed],
+          redoStack: [],
+        }));
+      }
     }
   };
 
@@ -292,6 +348,7 @@ export const RedactTool: React.FC = () => {
     setOutputName('');
     setLoadedImg(null);
     setHistory({ regions: [], redoStack: [] });
+    activePointerIdRef.current = null;
     dragStartRef.current = null;
     draftRegionRef.current = null;
     setDraftRegion(null);
@@ -332,7 +389,7 @@ export const RedactTool: React.FC = () => {
               className="visually-hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) setActiveImage(f);
+                if (f) void handleSelectFile(f);
                 e.target.value = '';
               }}
             />
@@ -363,7 +420,7 @@ export const RedactTool: React.FC = () => {
             label={t.common.dropImage}
             sublabel={t.common.supportedImages}
             onFiles={(files) => {
-              if (files[0]) setActiveImage(files[0]);
+              if (files[0]) void handleSelectFile(files[0]);
             }}
             sampleAction={{
               label: t.common.trySampleImage,
@@ -421,7 +478,7 @@ export const RedactTool: React.FC = () => {
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={commitDraft}
-                onPointerCancel={commitDraft}
+                onPointerCancel={cancelDraft}
                 style={{ touchAction: 'none' }}
                 className="max-h-[calc(62vh-2rem)] max-w-full cursor-crosshair rounded-lg border border-hairline-strong object-contain"
               />

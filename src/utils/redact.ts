@@ -15,9 +15,6 @@ export interface RedactionRegion {
 
 function applyPixelate(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  sx: number,
-  sy: number,
   sw: number,
   sh: number,
   dx: number,
@@ -41,7 +38,7 @@ function applyPixelate(
 
   try {
     tmpCtx.imageSmoothingEnabled = true;
-    tmpCtx.drawImage(img, sx, sy, sw, sh, 0, 0, smallW, smallH);
+    tmpCtx.drawImage(ctx.canvas, dx, dy, dw, dh, 0, 0, smallW, smallH);
 
     const prevSmoothing = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = false;
@@ -54,30 +51,29 @@ function applyPixelate(
 
 function applyGaussianBlur(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  sx: number,
-  sy: number,
-  sw: number,
-  sh: number,
+  canvasWidth: number,
+  canvasHeight: number,
   dx: number,
   dy: number,
   dw: number,
   dh: number,
   radius: number,
+  scale: number,
 ): void {
   const safeRadius = Math.max(4, Math.round(radius));
-  const pad = Math.min(80, safeRadius * 2);
+  const scaledRadius = Math.max(1, safeRadius * scale);
+  const pad = Math.max(2, Math.ceil(Math.min(80, safeRadius * 2) * scale));
 
-  const cropX = Math.max(0, sx - pad);
-  const cropY = Math.max(0, sy - pad);
-  const cropRight = Math.min(img.naturalWidth, sx + sw + pad);
-  const cropBottom = Math.min(img.naturalHeight, sy + sh + pad);
+  const cropX = Math.max(0, Math.floor(dx - pad));
+  const cropY = Math.max(0, Math.floor(dy - pad));
+  const cropRight = Math.min(canvasWidth, Math.ceil(dx + dw + pad));
+  const cropBottom = Math.min(canvasHeight, Math.ceil(dy + dh + pad));
   const cropW = Math.max(1, cropRight - cropX);
   const cropH = Math.max(1, cropBottom - cropY);
 
   const tmp = document.createElement('canvas');
-  tmp.width = Math.max(1, Math.round(cropW));
-  tmp.height = Math.max(1, Math.round(cropH));
+  tmp.width = cropW;
+  tmp.height = cropH;
   const tmpCtx = tmp.getContext('2d');
   if (!tmpCtx) {
     disposeCanvas(tmp);
@@ -87,32 +83,32 @@ function applyGaussianBlur(
   try {
     const supportsFilter = typeof tmpCtx.filter === 'string';
     if (supportsFilter) {
-      tmpCtx.filter = `blur(${safeRadius}px)`;
-      tmpCtx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, tmp.width, tmp.height);
+      tmpCtx.filter = `blur(${scaledRadius}px)`;
+      tmpCtx.drawImage(ctx.canvas, cropX, cropY, cropW, cropH, 0, 0, tmp.width, tmp.height);
       tmpCtx.filter = 'none';
     } else {
       // Fallback heavy multi-pass downscale/upscale blur when CanvasRenderingContext2D.filter is unavailable
-      const scale = Math.max(0.05, 1 / Math.max(4, safeRadius * 0.6));
+      const downscale = Math.max(0.05, 1 / Math.max(4, scaledRadius * 0.6));
       const tiny = document.createElement('canvas');
-      tiny.width = Math.max(1, Math.round(cropW * scale));
-      tiny.height = Math.max(1, Math.round(cropH * scale));
+      tiny.width = Math.max(1, Math.round(cropW * downscale));
+      tiny.height = Math.max(1, Math.round(cropH * downscale));
       const tinyCtx = tiny.getContext('2d');
       if (tinyCtx) {
-        tinyCtx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, tiny.width, tiny.height);
+        tinyCtx.drawImage(ctx.canvas, cropX, cropY, cropW, cropH, 0, 0, tiny.width, tiny.height);
         tmpCtx.imageSmoothingEnabled = true;
         tmpCtx.drawImage(tiny, 0, 0, tiny.width, tiny.height, 0, 0, tmp.width, tmp.height);
       }
       disposeCanvas(tiny);
     }
 
-    const innerOffsetX = sx - cropX;
-    const innerOffsetY = sy - cropY;
+    const innerOffsetX = dx - cropX;
+    const innerOffsetY = dy - cropY;
 
     ctx.save();
     ctx.beginPath();
     ctx.rect(dx, dy, dw, dh);
     ctx.clip();
-    ctx.drawImage(tmp, innerOffsetX, innerOffsetY, sw, sh, dx, dy, dw, dh);
+    ctx.drawImage(tmp, innerOffsetX, innerOffsetY, dw, dh, dx, dy, dw, dh);
     ctx.restore();
   } finally {
     disposeCanvas(tmp);
@@ -153,9 +149,19 @@ export function renderRedactedCanvas(
       ctx.fillStyle = '#000000';
       ctx.fillRect(dx, dy, dw, dh);
     } else if (region.mode === 'pixelate') {
-      applyPixelate(ctx, img, sx, sy, sw, sh, dx, dy, dw, dh, region.intensity);
+      applyPixelate(ctx, sw, sh, dx, dy, dw, dh, region.intensity);
     } else {
-      applyGaussianBlur(ctx, img, sx, sy, sw, sh, dx, dy, dw, dh, region.intensity);
+      applyGaussianBlur(
+        ctx,
+        canvasWidth,
+        canvasHeight,
+        dx,
+        dy,
+        dw,
+        dh,
+        region.intensity,
+        (scaleX + scaleY) / 2,
+      );
     }
 
     if (isDraft) {

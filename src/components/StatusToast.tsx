@@ -21,7 +21,7 @@ export const StatusToast: React.FC = () => {
       role={toast.tone === 'error' ? 'alert' : 'status'}
       aria-live={toast.tone === 'error' ? 'assertive' : 'polite'}
       className={[
-        'fixed bottom-4 right-4 z-50 flex items-center gap-3 rounded-xl border px-4 py-2.5 font-sans text-xs font-medium shadow-sm',
+        'fixed bottom-4 right-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-xl border px-4 py-2.5 font-sans text-xs font-medium shadow-sm',
         toneClasses,
       ].join(' ')}
     >

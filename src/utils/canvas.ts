@@ -34,6 +34,16 @@ export async function loadImageFromFile(file: File | Blob): Promise<LoadedImage>
   }
 }
 
+export async function validateImageFile(file: File | Blob): Promise<boolean> {
+  try {
+    const loaded = await loadImageFromFile(file);
+    URL.revokeObjectURL(loaded.objectUrl);
+    return loaded.width > 0 && loaded.height > 0;
+  } catch {
+    return false;
+  }
+}
+
 export function detectAvifEncodeSupport(): boolean {
   const canvas = document.createElement('canvas');
   canvas.width = 2;
@@ -81,6 +91,49 @@ export function extractJpegExifSegment(buffer: ArrayBuffer): Uint8Array | null {
     offset += 2 + segLen;
   }
   return null;
+}
+
+/**
+ * Resets EXIF IFD0 Orientation tag (0x0112) to 1 (Normal) inside an APP1 segment so
+ * re-encoded pixels (already auto-oriented by HTML5 Canvas drawImage) are not double-rotated.
+ */
+export function normalizeExifOrientation(app1Segment: Uint8Array): Uint8Array {
+  const out = app1Segment.slice();
+  // Minimum header: FF E1 (2) + len (2) + "Exif\0\0" (6) + TIFF header (8) = 18 bytes
+  if (out.length < 18) return out;
+  const tiffStart = 10;
+  const b0 = out[tiffStart];
+  const b1 = out[tiffStart + 1];
+  const littleEndian = b0 === 0x49 && b1 === 0x49; // 'II'
+  const bigEndian = b0 === 0x4d && b1 === 0x4d; // 'MM'
+  if (!littleEndian && !bigEndian) return out;
+
+  const view = new DataView(out.buffer, out.byteOffset, out.byteLength);
+  if (view.getUint16(tiffStart + 2, littleEndian) !== 42) return out;
+
+  const ifd0RelOffset = view.getUint32(tiffStart + 4, littleEndian);
+  const ifd0Pos = tiffStart + ifd0RelOffset;
+  if (ifd0Pos + 2 > out.length) return out;
+
+  const entryCount = view.getUint16(ifd0Pos, littleEndian);
+  for (let i = 0; i < entryCount; i += 1) {
+    const entryPos = ifd0Pos + 2 + i * 12;
+    if (entryPos + 12 > out.length) break;
+    const tag = view.getUint16(entryPos, littleEndian);
+    if (tag === 0x0112) {
+      const type = view.getUint16(entryPos + 2, littleEndian);
+      const count = view.getUint32(entryPos + 4, littleEndian);
+      if (type === 3 && count >= 1) {
+        // SHORT (2 bytes)
+        view.setUint16(entryPos + 8, 1, littleEndian);
+      } else if (type === 4 && count >= 1) {
+        // LONG (4 bytes)
+        view.setUint32(entryPos + 8, 1, littleEndian);
+      }
+      break;
+    }
+  }
+  return out;
 }
 
 export function injectJpegExifSegment(jpegBytes: Uint8Array, app1Segment: Uint8Array): Uint8Array {
@@ -219,8 +272,9 @@ export async function reencodeImage(
     if (options.mimeType === 'image/jpeg' && options.preserveExifFrom) {
       const exifSeg = extractJpegExifSegment(options.preserveExifFrom);
       if (exifSeg) {
+        const normalizedExif = normalizeExifOrientation(exifSeg);
         const encodedBuf = new Uint8Array(await blob.arrayBuffer());
-        const merged = injectJpegExifSegment(encodedBuf, exifSeg);
+        const merged = injectJpegExifSegment(encodedBuf, normalizedExif);
         const ab = new ArrayBuffer(merged.byteLength);
         new Uint8Array(ab).set(merged);
         blob = new Blob([ab], { type: 'image/jpeg' });

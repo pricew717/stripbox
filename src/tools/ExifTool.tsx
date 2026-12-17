@@ -17,7 +17,7 @@ import { FilenameInput } from '../components/FilenameInput';
 import { ToolGuide } from '../components/ToolGuide';
 import { useWorkbench } from '../context/WorkbenchContext';
 import { useLocale } from '../locales/useLocale';
-import { loadImageFromFile } from '../utils/canvas';
+import { loadImageFromFile, validateImageFile } from '../utils/canvas';
 import { createSampleImageFile } from '../utils/sampleImage';
 import {
   inspectImageMetadata,
@@ -51,6 +51,9 @@ export const ExifTool: React.FC = () => {
 
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const lastLoadedImageIdRef = useRef<number | null>(null);
+  const initialReportRef = useRef<MetadataReport | null>(null);
+  const sourceFileRef = useRef<File | null>(null);
+  sourceFileRef.current = sourceFile;
 
   const revokePreview = useCallback((url: string | null) => {
     if (url) URL.revokeObjectURL(url);
@@ -81,13 +84,16 @@ export const ExifTool: React.FC = () => {
         setSourceFile(file);
         setOutputName(getDefaultOutputBaseName(file.name, 'clean'));
         setDimensions({ width: loaded.width, height: loaded.height });
+        initialReportRef.current = meta;
         setReport(meta);
         if (typeof window !== 'undefined' && window.scrollY > 0) {
           window.scrollTo({ top: 0, behavior: 'auto' });
         }
       } catch {
-        lastLoadedImageIdRef.current = null;
-        clearActiveImage();
+        if (!sourceFileRef.current) {
+          lastLoadedImageIdRef.current = null;
+          clearActiveImage();
+        }
         showToast(t.common.errorLoadImage, 'error');
       } finally {
         setBusy(false);
@@ -103,11 +109,24 @@ export const ExifTool: React.FC = () => {
     void loadFile(activeImage.file);
   }, [activeImage, loadFile]);
 
+  const handleSelectFile = useCallback(
+    async (file: File) => {
+      const valid = await validateImageFile(file);
+      if (!valid) {
+        showToast(t.common.errorLoadImage, 'error');
+        return;
+      }
+      setActiveImage(file);
+    },
+    [setActiveImage, showToast, t.common.errorLoadImage],
+  );
+
   const handleScrub = async () => {
-    if (!sourceFile || !report) return;
+    if (!sourceFile || !report || scrubResult) return;
     setBusy(true);
     try {
-      const result = await scrubImageMetadata(sourceFile, report);
+      const baselineReport = initialReportRef.current ?? report;
+      const result = await scrubImageMetadata(sourceFile, baselineReport);
       setScrubResult(result);
       setReport(result.verifiedReport);
     } catch {
@@ -119,6 +138,7 @@ export const ExifTool: React.FC = () => {
 
   const handleClear = () => {
     lastLoadedImageIdRef.current = null;
+    initialReportRef.current = null;
     clearActiveImage();
     setPreviewUrl((prev) => {
       revokePreview(prev);
@@ -224,7 +244,7 @@ export const ExifTool: React.FC = () => {
               className="visually-hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) setActiveImage(f);
+                if (f) void handleSelectFile(f);
                 e.target.value = '';
               }}
             />
@@ -255,7 +275,7 @@ export const ExifTool: React.FC = () => {
             label={t.common.dropImage}
             sublabel={t.common.supportedImages}
             onFiles={(files) => {
-              if (files[0]) setActiveImage(files[0]);
+              if (files[0]) void handleSelectFile(files[0]);
             }}
             sampleAction={{
               label: t.common.trySampleImage,
@@ -500,7 +520,7 @@ export const ExifTool: React.FC = () => {
 
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || Boolean(scrubResult)}
                 onClick={() => void handleScrub()}
                 className="flex w-full items-center justify-center gap-2 rounded-[10px] bg-action px-4 py-3 font-sans text-sm font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50"
               >

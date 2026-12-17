@@ -10,6 +10,7 @@ import { ExifTool } from './tools/ExifTool';
 import { HubView } from './tools/HubView';
 import { PdfTool } from './tools/PdfTool';
 import { RedactTool } from './tools/RedactTool';
+import { validateImageFile } from './utils/canvas';
 
 const ROUTE_SHORTCUTS: Record<string, TargetToolRoute> = {
   '1': '/exif',
@@ -22,26 +23,28 @@ const WorkbenchShell: React.FC = () => {
   const t = useLocale();
   const location = useLocation();
   const navigate = useNavigate();
-  const { setActiveImage, setPastedHubImageFromFile } = useWorkbench();
+  const { setActiveImage, setPastedHubImageFromFile, showToast } = useWorkbench();
 
   // Dynamic document.title, canonical, meta description, and social tags per route
   useEffect(() => {
-    const path = location.pathname;
+    const normalizedPath = location.pathname.replace(/\/+$/, '') || '/';
     const routeMeta =
-      path === '/exif'
+      normalizedPath === '/exif'
         ? t.routes.exif
-        : path === '/redact'
+        : normalizedPath === '/redact'
           ? t.routes.redact
-          : path === '/compress'
+          : normalizedPath === '/compress'
             ? t.routes.compress
-            : path === '/pdf'
+            : normalizedPath === '/pdf'
               ? t.routes.pdf
               : t.routes.hub;
 
     document.title = routeMeta.title;
 
     const canonicalUrl =
-      path === '/' ? 'https://stripbox.vercel.app/' : `https://stripbox.vercel.app${path}`;
+      normalizedPath === '/'
+        ? 'https://stripbox.vercel.app/'
+        : `https://stripbox.vercel.app${normalizedPath}`;
 
     const setMetaContent = (selector: string, attrName: 'name' | 'property', attrKey: string, content: string) => {
       let el = document.querySelector<HTMLMetaElement>(selector);
@@ -101,6 +104,22 @@ const WorkbenchShell: React.FC = () => {
   // Global Ctrl+V clipboard image ingestion
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const normalizedPath = location.pathname.replace(/\/+$/, '') || '/';
+      if (normalizedPath === '/pdf') {
+        return;
+      }
+
       const items = e.clipboardData?.items;
       if (!items) return;
       for (const item of Array.from(items)) {
@@ -110,26 +129,43 @@ const WorkbenchShell: React.FC = () => {
           const ext = item.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
           const file = new File([blob], `clipboard-image.${ext}`, { type: item.type });
 
-          const current = location.pathname;
-          setActiveImage(file);
-          if (current !== '/exif' && current !== '/redact' && current !== '/compress') {
-            setPastedHubImageFromFile(file);
-            if (current !== '/') {
-              navigate('/');
+          void (async () => {
+            const valid = await validateImageFile(file);
+            if (!valid) {
+              showToast(t.common.errorLoadImage, 'error');
+              return;
             }
-          }
+            setActiveImage(file);
+            if (
+              normalizedPath !== '/exif' &&
+              normalizedPath !== '/redact' &&
+              normalizedPath !== '/compress'
+            ) {
+              setPastedHubImageFromFile(file);
+              if (normalizedPath !== '/') {
+                navigate('/');
+              }
+            }
+          })();
           break;
         }
       }
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [location.pathname, navigate, setActiveImage, setPastedHubImageFromFile]);
+  }, [
+    location.pathname,
+    navigate,
+    setActiveImage,
+    setPastedHubImageFromFile,
+    showToast,
+    t.common.errorLoadImage,
+  ]);
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
       <TopBar />
-      <main id="main-content" className="flex-1 scroll-mt-24">
+      <main id="main-content" tabIndex={-1} className="flex-1 scroll-mt-24">
         <Routes>
           <Route path="/" element={<HubView />} />
           <Route path="/exif" element={<ExifTool />} />

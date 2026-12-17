@@ -8,7 +8,8 @@ import { formatBytes } from '../utils/format';
 export const PasteQuickBar: React.FC = () => {
   const t = useLocale();
   const navigate = useNavigate();
-  const { pastedHubImage, clearPastedHubImage, activeImage, setActiveImage } = useWorkbench();
+  const { pastedHubImage, clearPastedHubImage, activeImage, setActiveImage, clearActiveImage } =
+    useWorkbench();
 
   if (!pastedHubImage) return null;
 
@@ -19,6 +20,14 @@ export const PasteQuickBar: React.FC = () => {
       setActiveImage(file);
     }
     navigate(route);
+  };
+
+  const handleDismiss = () => {
+    const file = pastedHubImage.file;
+    clearPastedHubImage();
+    if (activeImage && activeImage.file === file) {
+      clearActiveImage();
+    }
   };
 
   return (
@@ -68,7 +77,7 @@ export const PasteQuickBar: React.FC = () => {
         </button>
         <button
           type="button"
-          onClick={clearPastedHubImage}
+          onClick={handleDismiss}
           aria-label={t.common.dismiss}
           className="rounded-lg border border-hairline bg-canvas p-1.5 text-ink-muted transition-colors hover:text-ink"
         >
