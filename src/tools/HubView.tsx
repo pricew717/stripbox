@@ -18,7 +18,7 @@ const TOOL_ICONS = {
 export const HubView: React.FC = () => {
   const t = useLocale();
   const navigate = useNavigate();
-  const { queueFileForRoute, setActiveImage, showToast } = useWorkbench();
+  const { queueFilesForRoute, setActiveImage, showToast } = useWorkbench();
   const [loadingSample, setLoadingSample] = useState(false);
 
   const handleLoadSample = async () => {
@@ -35,14 +35,16 @@ export const HubView: React.FC = () => {
   };
 
   const handleUniversalFiles = async (files: File[]) => {
-    const first = files[0];
-    if (!first) return;
-    const isPdf = first.type === 'application/pdf' || first.name.toLowerCase().endsWith('.pdf');
-    if (isPdf) {
-      queueFileForRoute(first, '/pdf');
+    if (files.length === 0) return;
+    const pdfs = files.filter(
+      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
+    );
+    if (pdfs.length > 0) {
+      queueFilesForRoute(pdfs, '/pdf');
       navigate('/pdf');
       return;
     }
+    const first = files[0];
     if (first.type.startsWith('image/') || /\.(jpe?g|png|webp|avif)$/i.test(first.name)) {
       const valid = await validateImageFile(first);
       if (!valid) {
@@ -75,6 +77,7 @@ export const HubView: React.FC = () => {
 
       <Dropzone
         accept="image/*,.pdf,application/pdf"
+        multiple
         label={t.common.dropImageOrPdf}
         sublabel={t.hub.quickDropHint}
         onFiles={(files) => void handleUniversalFiles(files)}

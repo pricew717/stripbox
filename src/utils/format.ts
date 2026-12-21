@@ -24,11 +24,11 @@ export function formatGpsCoordinates(lat: number, lon: number): string {
 
 export function getDefaultOutputBaseName(originalName: string, suffix: string): string {
   const dotIdx = originalName.lastIndexOf('.');
-  const rawBase = dotIdx > 0 ? originalName.slice(0, dotIdx) : originalName;
+  const rawBase = (dotIdx > 0 ? originalName.slice(0, dotIdx) : originalName).normalize('NFC');
   const cleanBase =
     rawBase
       .replace(/[_\s]+/g, '-')
-      .replace(/[^a-zA-Z0-9-]/g, '')
+      .replace(/[^\p{L}\p{N}\p{M}-]/gu, '')
       .replace(/-+/g, '-')
       .replace(/^-|-$/g, '') || 'file';
   return `${cleanBase}-${suffix}`;

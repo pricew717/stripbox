@@ -101,6 +101,29 @@ const WorkbenchShell: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [navigate]);
 
+  // Prevent browser from opening dropped files when user misses a dropzone
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) =>
+      Boolean(e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files'));
+
+    const onDragOver = (e: DragEvent) => {
+      if (hasFiles(e)) {
+        e.preventDefault();
+      }
+    };
+    const onDrop = (e: DragEvent) => {
+      if (hasFiles(e)) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, []);
+
   // Global Ctrl+V clipboard image ingestion
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {

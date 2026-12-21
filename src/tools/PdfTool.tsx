@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Clock,
   Download,
   Eye,
   EyeOff,
@@ -28,7 +29,6 @@ import {
   loadPdfFile,
   type LoadedPdfSource,
   type PdfMetadataInfo,
-  type PdfPageItem,
 } from '../utils/pdf';
 
 const METADATA_KEYS: (keyof PdfMetadataInfo)[] = [
@@ -45,21 +45,14 @@ const METADATA_KEYS: (keyof PdfMetadataInfo)[] = [
 
 export const PdfTool: React.FC = () => {
   const t = useLocale();
-  const { consumePendingFile, showToast } = useWorkbench();
+  const { consumePendingFiles, pdfState, setPdfState, showToast } = useWorkbench();
+  const { sources, pages, stripMetadata, metadataStatus, outputName, userEditedName } = pdfState;
 
-  const [sources, setSources] = useState<Map<string, LoadedPdfSource>>(() => new Map());
-  const [pages, setPages] = useState<PdfPageItem[]>([]);
-  const [stripMetadata, setStripMetadata] = useState<boolean>(true);
-  const [metadataWipedInPreview, setMetadataWipedInPreview] = useState<boolean>(false);
   const [revealValues, setRevealValues] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [outputName, setOutputName] = useState<string>('');
 
   const addInputRef = useRef<HTMLInputElement | null>(null);
-  const pagesRef = useRef<PdfPageItem[]>([]);
-  pagesRef.current = pages;
-  const userEditedNameRef = useRef<boolean>(false);
   const mountedRef = useRef<boolean>(true);
 
   const stripId = useId();
@@ -68,23 +61,22 @@ export const PdfTool: React.FC = () => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      for (const p of pagesRef.current) {
-        URL.revokeObjectURL(p.thumbnailUrl);
-      }
     };
   }, []);
 
   useEffect(() => {
-    if (userEditedNameRef.current) return;
-    if (sources.size === 0) {
-      setOutputName('');
-    } else if (sources.size === 1) {
+    if (userEditedName) return;
+    let nextName = '';
+    if (sources.size === 1) {
       const only = Array.from(sources.values())[0];
-      if (only) setOutputName(getDefaultOutputBaseName(only.fileName, 'clean'));
-    } else {
-      setOutputName('merged-clean');
+      if (only) nextName = getDefaultOutputBaseName(only.fileName, 'clean');
+    } else if (sources.size > 1) {
+      nextName = 'merged-clean';
     }
-  }, [sources]);
+    if (nextName !== outputName) {
+      setPdfState((prev) => (prev.userEditedName ? prev : { ...prev, outputName: nextName }));
+    }
+  }, [sources, userEditedName, outputName, setPdfState]);
 
   const ingestPdfs = useCallback(
     async (files: File[]) => {
@@ -105,12 +97,6 @@ export const PdfTool: React.FC = () => {
         for (const f of pdfs) {
           try {
             const loaded = await loadPdfFile(f);
-            if (!mountedRef.current) {
-              for (const p of loaded.pages) {
-                URL.revokeObjectURL(p.thumbnailUrl);
-              }
-              continue;
-            }
             loadedList.push(loaded);
           } catch (err) {
             if (err instanceof EncryptedPdfError) {
@@ -121,27 +107,20 @@ export const PdfTool: React.FC = () => {
           }
         }
 
-        if (!mountedRef.current) {
-          for (const item of loadedList) {
-            for (const p of item.pages) {
-              URL.revokeObjectURL(p.thumbnailUrl);
-            }
-          }
-          return;
-        }
-
         if (loadedList.length > 0) {
-          setMetadataWipedInPreview(false);
           setRevealValues(false);
-          setSources((prev) => {
-            const next = new Map(prev);
+          setPdfState((prev) => {
+            const nextSources = new Map(prev.sources);
             for (const item of loadedList) {
-              next.set(item.sourceId, item);
+              nextSources.set(item.sourceId, item);
             }
-            return next;
+            return {
+              ...prev,
+              sources: nextSources,
+              pages: [...prev.pages, ...loadedList.flatMap((item) => item.pages)],
+              metadataStatus: 'detected',
+            };
           });
-
-          setPages((prev) => [...prev, ...loadedList.flatMap((item) => item.pages)]);
         }
 
         if (encryptedFailure) {
@@ -155,61 +134,77 @@ export const PdfTool: React.FC = () => {
         }
       }
     },
-    [showToast, t.common.errorEncryptedPdf, t.common.errorLoadPdf, t.common.errorUnsupportedFile],
+    [
+      setPdfState,
+      showToast,
+      t.common.errorEncryptedPdf,
+      t.common.errorLoadPdf,
+      t.common.errorUnsupportedFile,
+    ],
   );
 
   useEffect(() => {
-    const queued = consumePendingFile('/pdf');
-    if (queued) {
-      void ingestPdfs([queued]);
+    const queued = consumePendingFiles('/pdf');
+    if (queued.length > 0) {
+      void ingestPdfs(queued);
     }
-  }, [consumePendingFile, ingestPdfs]);
+  }, [consumePendingFiles, ingestPdfs]);
 
   const movePage = (index: number, delta: -1 | 1) => {
-    const target = index + delta;
-    if (target < 0 || target >= pages.length) return;
-    setPages((prev) => {
-      const next = [...prev];
-      const [moved] = next.splice(index, 1);
-      next.splice(target, 0, moved);
-      return next;
+    setPdfState((prev) => {
+      const target = index + delta;
+      if (target < 0 || target >= prev.pages.length) return prev;
+      const nextPages = [...prev.pages];
+      const [moved] = nextPages.splice(index, 1);
+      nextPages.splice(target, 0, moved);
+      return { ...prev, pages: nextPages };
     });
   };
 
   const rotatePage = (index: number) => {
-    setPages((prev) =>
-      prev.map((item, idx) =>
+    setPdfState((prev) => ({
+      ...prev,
+      pages: prev.pages.map((item, idx) =>
         idx === index ? { ...item, rotationDelta: (item.rotationDelta + 90) % 360 } : item,
       ),
-    );
+    }));
   };
 
   const deletePage = (index: number) => {
-    const current = pagesRef.current;
-    const target = current[index];
+    const target = pages[index];
     if (!target) return;
     URL.revokeObjectURL(target.thumbnailUrl);
-    const nextPages = current.filter((_, idx) => idx !== index);
-    setPages(nextPages);
 
-    const activeSourceIds = new Set(nextPages.map((p) => p.sourceId));
-    setSources((prev) => {
-      let changed = false;
-      const next = new Map(prev);
-      for (const sourceId of prev.keys()) {
+    setPdfState((prev) => {
+      const nextPages = prev.pages.filter((_, idx) => idx !== index);
+      const activeSourceIds = new Set(nextPages.map((p) => p.sourceId));
+      let sourcesChanged = false;
+      const nextSources = new Map(prev.sources);
+      for (const sourceId of prev.sources.keys()) {
         if (!activeSourceIds.has(sourceId)) {
-          next.delete(sourceId);
-          changed = true;
+          nextSources.delete(sourceId);
+          sourcesChanged = true;
         }
       }
-      return changed ? next : prev;
+      if (nextPages.length === 0) {
+        return {
+          ...prev,
+          pages: [],
+          sources: new Map(),
+          metadataStatus: 'detected',
+          outputName: '',
+          userEditedName: false,
+        };
+      }
+      return {
+        ...prev,
+        pages: nextPages,
+        sources: sourcesChanged ? nextSources : prev.sources,
+      };
     });
 
-    if (nextPages.length === 0) {
-      setMetadataWipedInPreview(false);
+    if (pages.length <= 1) {
       setRevealValues(false);
-      userEditedNameRef.current = false;
-      setOutputName('');
     }
   };
 
@@ -217,15 +212,18 @@ export const PdfTool: React.FC = () => {
     for (const p of pages) {
       URL.revokeObjectURL(p.thumbnailUrl);
     }
-    setPages([]);
-    setSources(new Map());
-    setMetadataWipedInPreview(false);
+    setPdfState((prev) => ({
+      ...prev,
+      pages: [],
+      sources: new Map(),
+      metadataStatus: 'detected',
+      outputName: '',
+      userEditedName: false,
+    }));
     setRevealValues(false);
-    userEditedNameRef.current = false;
-    setOutputName('');
   };
 
-  const aggregatedMetadata = useMemo(() => {
+  const rawAggregatedMetadata = useMemo(() => {
     const result: Record<keyof PdfMetadataInfo, string[]> = {
       title: [],
       author: [],
@@ -237,8 +235,6 @@ export const PdfTool: React.FC = () => {
       modificationDate: [],
       xmpMetadata: [],
     };
-    if (metadataWipedInPreview) return result;
-
     for (const src of sources.values()) {
       for (const key of METADATA_KEYS) {
         const val = src.metadata[key];
@@ -248,12 +244,14 @@ export const PdfTool: React.FC = () => {
       }
     }
     return result;
-  }, [sources, metadataWipedInPreview]);
+  }, [sources]);
 
-  const populatedFieldCount = useMemo(
-    () => METADATA_KEYS.filter((k) => aggregatedMetadata[k].length > 0).length,
-    [aggregatedMetadata],
+  const rawPopulatedFieldCount = useMemo(
+    () => METADATA_KEYS.filter((k) => rawAggregatedMetadata[k].length > 0).length,
+    [rawAggregatedMetadata],
   );
+
+  const visibleLeakCount = metadataStatus === 'wiped' ? 0 : rawPopulatedFieldCount;
 
   const handleExport = async () => {
     if (pages.length === 0) return;
@@ -262,7 +260,7 @@ export const PdfTool: React.FC = () => {
       const { blob } = await exportSanitizedPdf(sources, pages, stripMetadata);
       downloadBlob(blob, sanitizeFinalFilename(outputName, 'pdf', 'merged-clean'));
       if (stripMetadata) {
-        setMetadataWipedInPreview(true);
+        setPdfState((prev) => ({ ...prev, metadataStatus: 'wiped' }));
       }
       showToast(t.pdf.exportedMessage, 'success');
     } catch (err) {
@@ -271,7 +269,9 @@ export const PdfTool: React.FC = () => {
         'error',
       );
     } finally {
-      setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   };
 
@@ -363,11 +363,12 @@ export const PdfTool: React.FC = () => {
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={() => {
                     if (dragIndex === null || dragIndex === index) return;
-                    setPages((prev) => {
-                      const next = [...prev];
-                      const [moved] = next.splice(dragIndex, 1);
-                      next.splice(index, 0, moved);
-                      return next;
+                    const fromIdx = dragIndex;
+                    setPdfState((prev) => {
+                      const nextPages = [...prev.pages];
+                      const [moved] = nextPages.splice(fromIdx, 1);
+                      nextPages.splice(index, 0, moved);
+                      return { ...prev, pages: nextPages };
                     });
                     setDragIndex(null);
                   }}
@@ -446,7 +447,7 @@ export const PdfTool: React.FC = () => {
                   {t.pdf.metadataTitle}
                 </h2>
                 <div className="flex items-center gap-1.5">
-                  {populatedFieldCount > 0 && (
+                  {visibleLeakCount > 0 && (
                     <button
                       type="button"
                       aria-pressed={revealValues}
@@ -464,66 +465,95 @@ export const PdfTool: React.FC = () => {
                   <span
                     className={[
                       'rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium',
-                      populatedFieldCount > 0
-                        ? 'border-alert-border bg-alert-bg text-alert'
-                        : 'border-clean-border bg-clean-bg text-clean',
+                      visibleLeakCount === 0
+                        ? 'border-clean-border bg-clean-bg text-clean'
+                        : metadataStatus === 'staged'
+                          ? 'border-hairline-strong bg-surface-raised text-ink'
+                          : 'border-alert-border bg-alert-bg text-alert',
                     ].join(' ')}
                   >
-                    {populatedFieldCount > 0 ? `${populatedFieldCount} leaks` : 'Clean'}
+                    {visibleLeakCount === 0
+                      ? 'Clean'
+                      : metadataStatus === 'staged'
+                        ? `${t.pdf.stagedWipeTag} (${visibleLeakCount})`
+                        : `${visibleLeakCount} leaks`}
                   </span>
                 </div>
               </div>
 
               <div className="flex flex-col gap-1.5">
                 {METADATA_KEYS.map((key) => {
-                  const vals = aggregatedMetadata[key];
-                  const hasLeak = vals.length > 0;
+                  const vals = rawAggregatedMetadata[key];
+                  const originallyHadLeak = vals.length > 0;
+                  const isWiped = originallyHadLeak && metadataStatus === 'wiped';
+                  const isStaged = originallyHadLeak && metadataStatus === 'staged';
+                  const isActiveLeak = originallyHadLeak && metadataStatus === 'detected';
+
                   return (
                     <div
                       key={key}
                       className={[
                         'rounded-[10px] border p-2.5',
-                        hasLeak
+                        isActiveLeak
                           ? 'border-alert-border bg-alert-bg/50'
-                          : 'border-hairline bg-canvas/70',
+                          : isStaged
+                            ? 'border-hairline-strong bg-surface-raised/60'
+                            : 'border-hairline bg-canvas/70',
                       ].join(' ')}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-sans text-[11px] font-medium text-ink">
                           {t.pdf.fields[key]}
                         </span>
-                        {hasLeak ? (
+                        {isActiveLeak ? (
                           <span className="inline-flex items-center gap-1 font-sans text-[11px] font-medium text-alert">
                             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                             {t.pdf.leakTag}
                           </span>
+                        ) : isStaged ? (
+                          <span className="inline-flex items-center gap-1 font-sans text-[11px] font-medium text-ink-muted">
+                            <Clock className="h-3 w-3" aria-hidden="true" />
+                            {t.pdf.stagedWipeTag}
+                          </span>
+                        ) : isWiped ? (
+                          <span className="inline-flex items-center gap-1 font-sans text-[11px] text-clean">
+                            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                            {t.pdf.wipedTag}
+                          </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 font-sans text-[11px] text-clean">
                             <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                            {metadataWipedInPreview ? t.pdf.wipedTag : 'Empty'}
+                            Empty
                           </span>
                         )}
                       </div>
                       <p
                         className={[
                           'mt-1 break-all font-mono text-xs transition-[filter]',
-                          hasLeak ? 'text-alert' : 'text-ink-muted',
-                          hasLeak && !revealValues ? 'nt-leak-blur' : '',
+                          isActiveLeak
+                            ? 'text-alert'
+                            : isStaged
+                              ? 'text-ink-muted line-through'
+                              : 'text-ink-muted',
+                          (isActiveLeak || isStaged) && !revealValues ? 'nt-leak-blur' : '',
                         ].join(' ')}
                       >
-                        {hasLeak ? vals.join(' | ') : '—'}
+                        {originallyHadLeak && !isWiped ? vals.join(' | ') : '—'}
                       </p>
                     </div>
                   );
                 })}
               </div>
 
-              {populatedFieldCount > 0 && (
+              {rawPopulatedFieldCount > 0 && metadataStatus === 'detected' && (
                 <button
                   type="button"
                   onClick={() => {
-                    setStripMetadata(true);
-                    setMetadataWipedInPreview(true);
+                    setPdfState((prev) => ({
+                      ...prev,
+                      stripMetadata: true,
+                      metadataStatus: 'staged',
+                    }));
                   }}
                   className="w-full rounded-[10px] border border-hairline-strong bg-surface px-3 py-2 font-sans text-xs font-medium text-ink transition-colors hover:bg-surface-raised"
                 >
@@ -545,10 +575,11 @@ export const PdfTool: React.FC = () => {
                     checked={stripMetadata}
                     onChange={(e) => {
                       const nextChecked = e.target.checked;
-                      setStripMetadata(nextChecked);
-                      if (!nextChecked) {
-                        setMetadataWipedInPreview(false);
-                      }
+                      setPdfState((prev) => ({
+                        ...prev,
+                        stripMetadata: nextChecked,
+                        metadataStatus: nextChecked ? prev.metadataStatus : 'detected',
+                      }));
                     }}
                     className="h-4 w-4 accent-action"
                   />
@@ -561,8 +592,11 @@ export const PdfTool: React.FC = () => {
               <FilenameInput
                 value={outputName}
                 onChange={(val) => {
-                  userEditedNameRef.current = true;
-                  setOutputName(val);
+                  setPdfState((prev) => ({
+                    ...prev,
+                    userEditedName: true,
+                    outputName: val,
+                  }));
                 }}
                 extension="pdf"
                 disabled={busy || pages.length === 0}

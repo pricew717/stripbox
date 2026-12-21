@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
+import type { LoadedPdfSource, PdfPageItem } from '../utils/pdf';
+import type { RedactionMode, RedactionRegion } from '../utils/redact';
 
 export type TargetToolRoute = '/exif' | '/redact' | '/compress' | '/pdf';
 
@@ -8,8 +10,8 @@ export interface ActiveImagePayload {
   id: number;
 }
 
-export interface PendingFilePayload {
-  file: File;
+export interface PendingFilesPayload {
+  files: File[];
   targetRoute: TargetToolRoute;
   id: number;
 }
@@ -25,16 +27,62 @@ export interface ToastMessage {
   tone: 'success' | 'info' | 'error';
 }
 
+export interface RedactSessionState {
+  imageId: number | null;
+  regions: RedactionRegion[];
+  redoStack: RedactionRegion[];
+  mode: RedactionMode;
+  pixelSize: number;
+  blurRadius: number;
+  exportFormat: 'image/png' | 'image/jpeg';
+  outputName: string;
+}
+
+export type PdfMetadataStatus = 'detected' | 'staged' | 'wiped';
+
+export interface PdfSessionState {
+  sources: Map<string, LoadedPdfSource>;
+  pages: PdfPageItem[];
+  stripMetadata: boolean;
+  metadataStatus: PdfMetadataStatus;
+  outputName: string;
+  userEditedName: boolean;
+}
+
+const DEFAULT_REDACT_STATE: RedactSessionState = {
+  imageId: null,
+  regions: [],
+  redoStack: [],
+  mode: 'solid',
+  pixelSize: 18,
+  blurRadius: 18,
+  exportFormat: 'image/png',
+  outputName: '',
+};
+
+const createInitialPdfState = (): PdfSessionState => ({
+  sources: new Map(),
+  pages: [],
+  stripMetadata: true,
+  metadataStatus: 'detected',
+  outputName: '',
+  userEditedName: false,
+});
+
 interface WorkbenchContextValue {
-  pendingFile: PendingFilePayload | null;
-  queueFileForRoute: (file: File, targetRoute: TargetToolRoute) => void;
-  consumePendingFile: (route: TargetToolRoute) => File | null;
+  pendingFiles: PendingFilesPayload | null;
+  queueFilesForRoute: (files: File[], targetRoute: TargetToolRoute) => void;
+  consumePendingFiles: (route: TargetToolRoute) => File[];
   pastedHubImage: PastedHubImage | null;
   setPastedHubImageFromFile: (file: File) => void;
   clearPastedHubImage: () => void;
   activeImage: ActiveImagePayload | null;
   setActiveImage: (file: File | null) => void;
   clearActiveImage: () => void;
+  redactState: RedactSessionState;
+  setRedactState: React.Dispatch<React.SetStateAction<RedactSessionState>>;
+  pdfState: PdfSessionState;
+  setPdfState: React.Dispatch<React.SetStateAction<PdfSessionState>>;
   offlineReady: boolean;
   isOnline: boolean;
   toast: ToastMessage | null;
@@ -46,9 +94,14 @@ const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
 
 export const WorkbenchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const nextImageIdRef = useRef<number>(1);
-  const [pendingFile, setPendingFile] = useState<PendingFilePayload | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<PendingFilesPayload | null>(null);
   const [pastedHubImage, setPastedHubImage] = useState<PastedHubImage | null>(null);
   const [activeImage, setActiveImageState] = useState<ActiveImagePayload | null>(null);
+  const [redactState, setRedactState] = useState<RedactSessionState>(DEFAULT_REDACT_STATE);
+  const [pdfState, setPdfState] = useState<PdfSessionState>(createInitialPdfState);
+  const pdfPagesRef = useRef<PdfPageItem[]>([]);
+  pdfPagesRef.current = pdfState.pages;
+
   const [offlineReady, setOfflineReady] = useState<boolean>(
     () => typeof navigator !== 'undefined' && Boolean(navigator.serviceWorker?.controller),
   );
@@ -99,20 +152,30 @@ export const WorkbenchProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   }, [pastedHubImage]);
 
-  const queueFileForRoute = useCallback((file: File, targetRoute: TargetToolRoute) => {
-    setPendingFile({ file, targetRoute, id: Date.now() + Math.random() });
+  // Revoke remaining PDF thumbnail object URLs only when the whole workbench unmounts
+  useEffect(() => {
+    return () => {
+      for (const p of pdfPagesRef.current) {
+        URL.revokeObjectURL(p.thumbnailUrl);
+      }
+    };
   }, []);
 
-  const consumePendingFile = useCallback(
-    (route: TargetToolRoute): File | null => {
-      if (pendingFile && pendingFile.targetRoute === route) {
-        const file = pendingFile.file;
-        setPendingFile(null);
-        return file;
+  const queueFilesForRoute = useCallback((files: File[], targetRoute: TargetToolRoute) => {
+    if (files.length === 0) return;
+    setPendingFiles({ files, targetRoute, id: Date.now() + Math.random() });
+  }, []);
+
+  const consumePendingFiles = useCallback(
+    (route: TargetToolRoute): File[] => {
+      if (pendingFiles && pendingFiles.targetRoute === route) {
+        const files = pendingFiles.files;
+        setPendingFiles(null);
+        return files;
       }
-      return null;
+      return [];
     },
-    [pendingFile],
+    [pendingFiles],
   );
 
   const setPastedHubImageFromFile = useCallback((file: File) => {
@@ -133,6 +196,13 @@ export const WorkbenchProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const setActiveImage = useCallback((file: File | null) => {
     if (!file) {
       setActiveImageState(null);
+      setRedactState((prev) => ({
+        ...prev,
+        imageId: null,
+        regions: [],
+        redoStack: [],
+        outputName: '',
+      }));
       return;
     }
     const id = nextImageIdRef.current++;
@@ -141,6 +211,13 @@ export const WorkbenchProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const clearActiveImage = useCallback(() => {
     setActiveImageState(null);
+    setRedactState((prev) => ({
+      ...prev,
+      imageId: null,
+      regions: [],
+      redoStack: [],
+      outputName: '',
+    }));
     setPastedHubImage((prev) => {
       if (prev) URL.revokeObjectURL(prev.previewUrl);
       return null;
@@ -156,15 +233,19 @@ export const WorkbenchProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   return (
     <WorkbenchContext.Provider
       value={{
-        pendingFile,
-        queueFileForRoute,
-        consumePendingFile,
+        pendingFiles,
+        queueFilesForRoute,
+        consumePendingFiles,
         pastedHubImage,
         setPastedHubImageFromFile,
         clearPastedHubImage,
         activeImage,
         setActiveImage,
         clearActiveImage,
+        redactState,
+        setRedactState,
+        pdfState,
+        setPdfState,
         offlineReady,
         isOnline,
         toast,

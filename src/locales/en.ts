@@ -216,6 +216,7 @@ export const en = {
     metadataTitle: 'PDF Metadata',
     metadataEmpty: 'No populated metadata fields detected.',
     leakTag: 'Detected',
+    stagedWipeTag: 'Will wipe',
     wipedTag: 'Wiped',
     stripToggle: 'Strip all metadata on export',
     stripNote: 'Clears Info dictionary (Title, Author, Creator, Producer, Dates) & XMP stream.',

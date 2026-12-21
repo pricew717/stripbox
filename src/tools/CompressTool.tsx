@@ -8,11 +8,13 @@ import { useWorkbench } from '../context/WorkbenchContext';
 import { useLocale } from '../locales/useLocale';
 import {
   detectAvifEncodeSupport,
+  detectWebpEncodeSupport,
   loadImageFromFile,
   pngHasMetadata,
   qualityToPngColors,
   reencodeImage,
   reencodeToTargetSize,
+  resolveActualMimeAndExt,
   validateImageFile,
 } from '../utils/canvas';
 import { createSampleImageFile } from '../utils/sampleImage';
@@ -45,6 +47,7 @@ export const CompressTool: React.FC = () => {
   const { activeImage, setActiveImage, clearActiveImage, showToast } = useWorkbench();
 
   const avifSupported = useMemo(() => detectAvifEncodeSupport(), []);
+  const webpSupported = useMemo(() => detectWebpEncodeSupport(), []);
 
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [sourceBuffer, setSourceBuffer] = useState<ArrayBuffer | null>(null);
@@ -52,7 +55,9 @@ export const CompressTool: React.FC = () => {
   const [origUrl, setOrigUrl] = useState<string | null>(null);
   const [origDims, setOrigDims] = useState<{ width: number; height: number } | null>(null);
 
-  const [format, setFormat] = useState<OutputFormat>('image/webp');
+  const [format, setFormat] = useState<OutputFormat>(() =>
+    webpSupported ? 'image/webp' : 'image/jpeg',
+  );
   const [quality, setQuality] = useState<number>(80);
   const [resizeEnabled, setResizeEnabled] = useState<boolean>(false);
   const [maxWidth, setMaxWidth] = useState<number>(1920);
@@ -109,10 +114,22 @@ export const CompressTool: React.FC = () => {
     };
   }, [compressedUrl]);
 
+  const clearCompressedOutput = useCallback(() => {
+    setCompressedUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+    setCompressedBlob(null);
+    setCompressedDims(null);
+    setTargetMeta(null);
+    setKeptOriginal(false);
+  }, []);
+
   const loadFile = useCallback(
     async (file: File) => {
       try {
         const [loaded, buf] = await Promise.all([loadImageFromFile(file), file.arrayBuffer()]);
+        clearCompressedOutput();
         setOrigUrl((prev) => {
           if (prev) URL.revokeObjectURL(prev);
           return loaded.objectUrl;
@@ -127,7 +144,6 @@ export const CompressTool: React.FC = () => {
         setMaxHeight(loaded.height);
         setMaxHeightInput(String(loaded.height));
         setSplitPercent(50);
-        setKeptOriginal(false);
         resetCopied();
       } catch {
         if (!sourceFileRef.current) {
@@ -137,7 +153,7 @@ export const CompressTool: React.FC = () => {
         showToast(t.common.errorLoadImage, 'error');
       }
     },
-    [clearActiveImage, resetCopied, showToast, t.common.errorLoadImage],
+    [clearActiveImage, clearCompressedOutput, resetCopied, showToast, t.common.errorLoadImage],
   );
 
   const handleSelectFile = useCallback(
@@ -320,6 +336,7 @@ export const CompressTool: React.FC = () => {
         }
       } catch {
         if (!cancelled) {
+          clearCompressedOutput();
           showToast(t.common.errorLoadImage, 'error');
         }
       } finally {
@@ -344,6 +361,7 @@ export const CompressTool: React.FC = () => {
     maxHeight,
     effectiveStripExif,
     sourceBuffer,
+    clearCompressedOutput,
     showToast,
     t.common.errorLoadImage,
   ]);
@@ -380,7 +398,7 @@ export const CompressTool: React.FC = () => {
     resetCopied();
   };
 
-  const currentExt = FORMAT_META.find((m) => m.mime === format)?.ext ?? 'webp';
+  const currentExt = resolveActualMimeAndExt(format, compressedBlob?.type).ext;
   const autoQualityPct = targetMeta ? Math.round(targetMeta.quality * 100) : quality;
   const dimsChanged = Boolean(
     origDims &&
@@ -600,13 +618,15 @@ export const CompressTool: React.FC = () => {
                 </p>
                 <div className="mt-2 grid grid-cols-2 gap-1.5">
                   {FORMAT_META.map((item) => {
-                    const isAvifDisabled = item.mime === 'image/avif' && !avifSupported;
+                    const isUnsupported =
+                      (item.mime === 'image/avif' && !avifSupported) ||
+                      (item.mime === 'image/webp' && !webpSupported);
                     const active = format === item.mime;
                     return (
                       <button
                         key={item.mime}
                         type="button"
-                        disabled={isAvifDisabled}
+                        disabled={isUnsupported}
                         aria-pressed={active}
                         onClick={() => setFormat(item.mime)}
                         className={[
@@ -614,11 +634,11 @@ export const CompressTool: React.FC = () => {
                           active
                             ? 'border-action bg-action text-action-ink'
                             : 'border-hairline-strong bg-canvas text-ink hover:bg-surface-raised',
-                          isAvifDisabled ? 'cursor-not-allowed opacity-45' : '',
+                          isUnsupported ? 'cursor-not-allowed opacity-45' : '',
                         ].join(' ')}
                       >
                         <span>{item.label}</span>
-                        {isAvifDisabled && (
+                        {isUnsupported && (
                           <span className="text-[10px] text-ink-muted">
                             {t.compress.unsupportedTag}
                           </span>

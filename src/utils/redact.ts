@@ -17,10 +17,10 @@ function applyPixelate(
   ctx: CanvasRenderingContext2D,
   sw: number,
   sh: number,
-  dx: number,
-  dy: number,
-  dw: number,
-  dh: number,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
   blockSize: number,
 ): void {
   const safeBlock = Math.max(4, Math.round(blockSize));
@@ -38,11 +38,13 @@ function applyPixelate(
 
   try {
     tmpCtx.imageSmoothingEnabled = true;
-    tmpCtx.drawImage(ctx.canvas, dx, dy, dw, dh, 0, 0, smallW, smallH);
+    tmpCtx.drawImage(ctx.canvas, rx, ry, rw, rh, 0, 0, smallW, smallH);
 
+    // Clear target rect first so semi-transparent pixelated blocks replace (not composite over) original pixels
+    ctx.clearRect(rx, ry, rw, rh);
     const prevSmoothing = ctx.imageSmoothingEnabled;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(tmp, 0, 0, smallW, smallH, dx, dy, dw, dh);
+    ctx.drawImage(tmp, 0, 0, smallW, smallH, rx, ry, rw, rh);
     ctx.imageSmoothingEnabled = prevSmoothing;
   } finally {
     disposeCanvas(tmp);
@@ -53,64 +55,118 @@ function applyGaussianBlur(
   ctx: CanvasRenderingContext2D,
   canvasWidth: number,
   canvasHeight: number,
-  dx: number,
-  dy: number,
-  dw: number,
-  dh: number,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
   radius: number,
   scale: number,
 ): void {
   const safeRadius = Math.max(4, Math.round(radius));
   const scaledRadius = Math.max(1, safeRadius * scale);
-  const pad = Math.max(2, Math.ceil(Math.min(80, safeRadius * 2) * scale));
+  const pad = Math.max(4, Math.ceil(Math.min(120, scaledRadius * 3)));
 
-  const cropX = Math.max(0, Math.floor(dx - pad));
-  const cropY = Math.max(0, Math.floor(dy - pad));
-  const cropRight = Math.min(canvasWidth, Math.ceil(dx + dw + pad));
-  const cropBottom = Math.min(canvasHeight, Math.ceil(dy + dh + pad));
+  const cropX = Math.max(0, rx - pad);
+  const cropY = Math.max(0, ry - pad);
+  const cropRight = Math.min(canvasWidth, rx + rw + pad);
+  const cropBottom = Math.min(canvasHeight, ry + rh + pad);
   const cropW = Math.max(1, cropRight - cropX);
   const cropH = Math.max(1, cropBottom - cropY);
 
+  const paddedW = rw + pad * 2;
+  const paddedH = rh + pad * 2;
+  const destX = cropX - (rx - pad);
+  const destY = cropY - (ry - pad);
+
+  const padded = document.createElement('canvas');
+  padded.width = paddedW;
+  padded.height = paddedH;
+  const paddedCtx = padded.getContext('2d');
+  if (!paddedCtx) {
+    disposeCanvas(padded);
+    return;
+  }
+
   const tmp = document.createElement('canvas');
-  tmp.width = cropW;
-  tmp.height = cropH;
+  tmp.width = paddedW;
+  tmp.height = paddedH;
   const tmpCtx = tmp.getContext('2d');
   if (!tmpCtx) {
+    disposeCanvas(padded);
     disposeCanvas(tmp);
     return;
   }
 
   try {
+    // Copy available pixels and replicate outer 1px borders into out-of-bounds padding so
+    // blur kernels near image edges never sample transparent black.
+    paddedCtx.drawImage(ctx.canvas, cropX, cropY, cropW, cropH, destX, destY, cropW, cropH);
+    paddedCtx.imageSmoothingEnabled = false;
+    if (destX > 0) {
+      paddedCtx.drawImage(padded, destX, destY, 1, cropH, 0, destY, destX, cropH);
+    }
+    const rightStart = destX + cropW;
+    if (rightStart < paddedW) {
+      paddedCtx.drawImage(
+        padded,
+        rightStart - 1,
+        destY,
+        1,
+        cropH,
+        rightStart,
+        destY,
+        paddedW - rightStart,
+        cropH,
+      );
+    }
+    if (destY > 0) {
+      paddedCtx.drawImage(padded, 0, destY, paddedW, 1, 0, 0, paddedW, destY);
+    }
+    const bottomStart = destY + cropH;
+    if (bottomStart < paddedH) {
+      paddedCtx.drawImage(
+        padded,
+        0,
+        bottomStart - 1,
+        paddedW,
+        1,
+        0,
+        bottomStart,
+        paddedW,
+        paddedH - bottomStart,
+      );
+    }
+
     const supportsFilter = typeof tmpCtx.filter === 'string';
     if (supportsFilter) {
       tmpCtx.filter = `blur(${scaledRadius}px)`;
-      tmpCtx.drawImage(ctx.canvas, cropX, cropY, cropW, cropH, 0, 0, tmp.width, tmp.height);
+      tmpCtx.drawImage(padded, 0, 0);
       tmpCtx.filter = 'none';
     } else {
       // Fallback heavy multi-pass downscale/upscale blur when CanvasRenderingContext2D.filter is unavailable
       const downscale = Math.max(0.05, 1 / Math.max(4, scaledRadius * 0.6));
       const tiny = document.createElement('canvas');
-      tiny.width = Math.max(1, Math.round(cropW * downscale));
-      tiny.height = Math.max(1, Math.round(cropH * downscale));
+      tiny.width = Math.max(1, Math.round(paddedW * downscale));
+      tiny.height = Math.max(1, Math.round(paddedH * downscale));
       const tinyCtx = tiny.getContext('2d');
       if (tinyCtx) {
-        tinyCtx.drawImage(ctx.canvas, cropX, cropY, cropW, cropH, 0, 0, tiny.width, tiny.height);
+        tinyCtx.drawImage(padded, 0, 0, paddedW, paddedH, 0, 0, tiny.width, tiny.height);
         tmpCtx.imageSmoothingEnabled = true;
         tmpCtx.drawImage(tiny, 0, 0, tiny.width, tiny.height, 0, 0, tmp.width, tmp.height);
       }
       disposeCanvas(tiny);
     }
 
-    const innerOffsetX = dx - cropX;
-    const innerOffsetY = dy - cropY;
-
     ctx.save();
     ctx.beginPath();
-    ctx.rect(dx, dy, dw, dh);
+    ctx.rect(rx, ry, rw, rh);
     ctx.clip();
-    ctx.drawImage(tmp, innerOffsetX, innerOffsetY, dw, dh, dx, dy, dw, dh);
+    // Clear target rect first so blurred semi-transparent pixels replace (not composite over) original pixels
+    ctx.clearRect(rx, ry, rw, rh);
+    ctx.drawImage(tmp, pad, pad, rw, rh, rx, ry, rw, rh);
     ctx.restore();
   } finally {
+    disposeCanvas(padded);
     disposeCanvas(tmp);
   }
 }
@@ -145,20 +201,25 @@ export function renderRedactedCanvas(
     const dw = Math.max(1, sw * scaleX);
     const dh = Math.max(1, sh * scaleY);
 
+    const rx = Math.max(0, Math.min(canvasWidth - 1, Math.floor(dx)));
+    const ry = Math.max(0, Math.min(canvasHeight - 1, Math.floor(dy)));
+    const rw = Math.max(1, Math.min(canvasWidth - rx, Math.ceil(dx + dw) - rx));
+    const rh = Math.max(1, Math.min(canvasHeight - ry, Math.ceil(dy + dh) - ry));
+
     if (region.mode === 'solid') {
       ctx.fillStyle = '#000000';
-      ctx.fillRect(dx, dy, dw, dh);
+      ctx.fillRect(rx, ry, rw, rh);
     } else if (region.mode === 'pixelate') {
-      applyPixelate(ctx, sw, sh, dx, dy, dw, dh, region.intensity);
+      applyPixelate(ctx, sw, sh, rx, ry, rw, rh, region.intensity);
     } else {
       applyGaussianBlur(
         ctx,
         canvasWidth,
         canvasHeight,
-        dx,
-        dy,
-        dw,
-        dh,
+        rx,
+        ry,
+        rw,
+        rh,
         region.intensity,
         (scaleX + scaleY) / 2,
       );
@@ -168,11 +229,11 @@ export function renderRedactedCanvas(
       ctx.save();
       ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 2;
-      ctx.strokeRect(dx, dy, dw, dh);
+      ctx.strokeRect(rx, ry, rw, rh);
       ctx.strokeStyle = '#18181B';
       ctx.lineWidth = 1.5;
       ctx.setLineDash([5, 4]);
-      ctx.strokeRect(dx, dy, dw, dh);
+      ctx.strokeRect(rx, ry, rw, rh);
       ctx.restore();
     }
   };

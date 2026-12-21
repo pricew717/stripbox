@@ -44,18 +44,47 @@ export async function validateImageFile(file: File | Blob): Promise<boolean> {
   }
 }
 
-export function detectAvifEncodeSupport(): boolean {
+export function detectCanvasEncodeSupport(mimeType: string): boolean {
+  if (typeof document === 'undefined') return false;
   const canvas = document.createElement('canvas');
   canvas.width = 2;
   canvas.height = 2;
   try {
-    const dataUrl = canvas.toDataURL('image/avif');
-    return dataUrl.startsWith('data:image/avif');
+    const dataUrl = canvas.toDataURL(mimeType);
+    return dataUrl.startsWith(`data:${mimeType}`);
   } catch {
     return false;
   } finally {
     disposeCanvas(canvas);
   }
+}
+
+export function detectAvifEncodeSupport(): boolean {
+  return detectCanvasEncodeSupport('image/avif');
+}
+
+export function detectWebpEncodeSupport(): boolean {
+  return detectCanvasEncodeSupport('image/webp');
+}
+
+export function resolveActualMimeAndExt(
+  requestedMime: string,
+  actualBlobType?: string,
+): { mimeType: string; ext: string } {
+  const effective = (actualBlobType && actualBlobType.startsWith('image/')
+    ? actualBlobType
+    : requestedMime
+  ).toLowerCase();
+  if (effective === 'image/jpeg' || effective === 'image/jpg') {
+    return { mimeType: 'image/jpeg', ext: 'jpg' };
+  }
+  if (effective === 'image/webp') {
+    return { mimeType: 'image/webp', ext: 'webp' };
+  }
+  if (effective === 'image/avif') {
+    return { mimeType: 'image/avif', ext: 'avif' };
+  }
+  return { mimeType: 'image/png', ext: 'png' };
 }
 
 /**

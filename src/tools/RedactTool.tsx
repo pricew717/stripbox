@@ -34,23 +34,37 @@ import {
 
 export const RedactTool: React.FC = () => {
   const t = useLocale();
-  const { activeImage, setActiveImage, clearActiveImage, showToast } = useWorkbench();
+  const { activeImage, setActiveImage, clearActiveImage, redactState, setRedactState, showToast } =
+    useWorkbench();
 
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [loadedImg, setLoadedImg] = useState<HTMLImageElement | null>(null);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
 
-  const [mode, setMode] = useState<RedactionMode>('solid');
-  const [pixelSize, setPixelSize] = useState<number>(18);
-  const [blurRadius, setBlurRadius] = useState<number>(18);
-  const [exportFormat, setExportFormat] = useState<'image/png' | 'image/jpeg'>('image/png');
-  const [outputName, setOutputName] = useState('');
+  const { mode, pixelSize, blurRadius, exportFormat, outputName, regions, redoStack } = redactState;
 
-  const [history, setHistory] = useState<{
-    regions: RedactionRegion[];
-    redoStack: RedactionRegion[];
-  }>({ regions: [], redoStack: [] });
-  const { regions, redoStack } = history;
+  const setMode = useCallback(
+    (nextMode: RedactionMode) => setRedactState((prev) => ({ ...prev, mode: nextMode })),
+    [setRedactState],
+  );
+  const setPixelSize = useCallback(
+    (nextSize: number) => setRedactState((prev) => ({ ...prev, pixelSize: nextSize })),
+    [setRedactState],
+  );
+  const setBlurRadius = useCallback(
+    (nextRadius: number) => setRedactState((prev) => ({ ...prev, blurRadius: nextRadius })),
+    [setRedactState],
+  );
+  const setExportFormat = useCallback(
+    (nextFormat: 'image/png' | 'image/jpeg') =>
+      setRedactState((prev) => ({ ...prev, exportFormat: nextFormat })),
+    [setRedactState],
+  );
+  const setOutputName = useCallback(
+    (nextName: string) => setRedactState((prev) => ({ ...prev, outputName: nextName })),
+    [setRedactState],
+  );
+
   const [draftRegion, setDraftRegion] = useState<RedactionRegion | null>(null);
   const [busy, setBusy] = useState(false);
   const { copied, triggerCopied, resetCopied } = useCopyFeedback();
@@ -72,7 +86,7 @@ export const RedactTool: React.FC = () => {
   }, [objectUrl]);
 
   const loadFile = useCallback(
-    async (file: File) => {
+    async (file: File, imageId: number) => {
       setBusy(true);
       try {
         const loaded = await loadImageFromFile(file);
@@ -81,9 +95,18 @@ export const RedactTool: React.FC = () => {
           return loaded.objectUrl;
         });
         setSourceFile(file);
-        setOutputName(getDefaultOutputBaseName(file.name, 'redacted'));
         setLoadedImg(loaded.img);
-        setHistory({ regions: [], redoStack: [] });
+        setRedactState((prev) =>
+          prev.imageId === imageId
+            ? prev
+            : {
+                ...prev,
+                imageId,
+                regions: [],
+                redoStack: [],
+                outputName: getDefaultOutputBaseName(file.name, 'redacted'),
+              },
+        );
         activePointerIdRef.current = null;
         dragStartRef.current = null;
         draftRegionRef.current = null;
@@ -99,14 +122,14 @@ export const RedactTool: React.FC = () => {
         setBusy(false);
       }
     },
-    [clearActiveImage, resetCopied, showToast, t.common.errorLoadImage],
+    [clearActiveImage, resetCopied, setRedactState, showToast, t.common.errorLoadImage],
   );
 
   useEffect(() => {
     if (!activeImage) return;
     if (lastLoadedImageIdRef.current === activeImage.id) return;
     lastLoadedImageIdRef.current = activeImage.id;
-    void loadFile(activeImage.file);
+    void loadFile(activeImage.file, activeImage.id);
   }, [activeImage, loadFile]);
 
   const handleSelectFile = useCallback(
@@ -162,26 +185,28 @@ export const RedactTool: React.FC = () => {
   }, [drawCanvas]);
 
   const handleUndo = useCallback(() => {
-    setHistory((prev) => {
+    setRedactState((prev) => {
       if (prev.regions.length === 0) return prev;
       const last = prev.regions[prev.regions.length - 1];
       return {
+        ...prev,
         regions: prev.regions.slice(0, -1),
         redoStack: [...prev.redoStack, last],
       };
     });
-  }, []);
+  }, [setRedactState]);
 
   const handleRedo = useCallback(() => {
-    setHistory((prev) => {
+    setRedactState((prev) => {
       if (prev.redoStack.length === 0) return prev;
       const next = prev.redoStack[prev.redoStack.length - 1];
       return {
+        ...prev,
         regions: [...prev.regions, next],
         redoStack: prev.redoStack.slice(0, -1),
       };
     });
-  }, []);
+  }, [setRedactState]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -295,7 +320,8 @@ export const RedactTool: React.FC = () => {
           ...draft,
           id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         };
-        setHistory((prev) => ({
+        setRedactState((prev) => ({
+          ...prev,
           regions: [...prev.regions, committed],
           redoStack: [],
         }));
@@ -345,9 +371,7 @@ export const RedactTool: React.FC = () => {
       return null;
     });
     setSourceFile(null);
-    setOutputName('');
     setLoadedImg(null);
-    setHistory({ regions: [], redoStack: [] });
     activePointerIdRef.current = null;
     dragStartRef.current = null;
     draftRegionRef.current = null;
@@ -455,7 +479,9 @@ export const RedactTool: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setHistory({ regions: [], redoStack: [] })}
+                  onClick={() =>
+                    setRedactState((prev) => ({ ...prev, regions: [], redoStack: [] }))
+                  }
                   disabled={regions.length === 0}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-hairline-strong bg-surface px-2.5 py-1 font-sans text-xs font-medium text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink disabled:opacity-40"
                 >
@@ -557,7 +583,8 @@ export const RedactTool: React.FC = () => {
                           type="button"
                           aria-label={`${t.redact.removeRegion} ${idx + 1}`}
                           onClick={() => {
-                            setHistory((prev) => ({
+                            setRedactState((prev) => ({
+                              ...prev,
                               regions: prev.regions.filter((item) => item.id !== reg.id),
                               redoStack: [],
                             }));
