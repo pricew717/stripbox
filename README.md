@@ -31,9 +31,10 @@ npm install
 npm run dev
 ```
 
-To create a production build:
+To run the test suite and create a production build:
 
 ```bash
+npm test
 npm run build
 ```
 
